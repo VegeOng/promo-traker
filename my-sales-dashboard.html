@@ -74,6 +74,18 @@
   .data-table .rank { font-weight: 700; color: #9ca3af; font-size: 12px; width: 36px; }
   .data-table .amount { font-weight: 700; color: #166534; }
   .data-table .last-date { font-size: 12px; color: #6b7280; }
+  .sku-clk { cursor:pointer; }
+  .sku-clk:hover td { background:#f0fdf4; }
+  .sku-modal { display:none; position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:100; align-items:flex-end; justify-content:center; }
+  .sku-modal.show { display:flex; }
+  .sku-modal-box { background:white; width:100%; max-width:560px; max-height:82vh; border-radius:16px 16px 0 0; display:flex; flex-direction:column; overflow:hidden; }
+  @media(min-width:600px){ .sku-modal{align-items:center} .sku-modal-box{border-radius:16px} }
+  .sku-modal-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; padding:16px 18px; border-bottom:1px solid #eef0ee; }
+  .sku-modal-title { font-size:17px; font-weight:800; color:#14281d; }
+  .sku-modal-sub { font-size:12px; color:#6b7280; margin-top:2px; }
+  .sku-modal-x { border:none; background:#f3f4f6; color:#374151; width:30px; height:30px; border-radius:8px; font-size:15px; cursor:pointer; flex-shrink:0; }
+  .sku-modal-body { overflow-y:auto; }
+  .sku-modal-body .data-table th { position:sticky; top:0; }
 
   /* Period toggle */
   .period-bar { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid #e5e7eb; flex-wrap: wrap; gap: 8px; }
@@ -263,6 +275,25 @@
       </table>
     </div>
 
+  </div>
+</div>
+
+<!-- SKU → customer breakdown -->
+<div class="sku-modal" id="skuModal" onclick="if(event.target===this)closeSkuModal()">
+  <div class="sku-modal-box">
+    <div class="sku-modal-head">
+      <div>
+        <div class="sku-modal-title" id="skuModalTitle">SKU</div>
+        <div class="sku-modal-sub" id="skuModalSub"></div>
+      </div>
+      <button class="sku-modal-x" onclick="closeSkuModal()">✕</button>
+    </div>
+    <div class="sku-modal-body">
+      <table class="data-table">
+        <thead><tr><th>#</th><th>Customer</th><th>Orders</th><th>Qty</th><th>Amount</th></tr></thead>
+        <tbody id="skuModalBody"></tbody>
+      </table>
+    </div>
   </div>
 </div>
 
@@ -501,7 +532,7 @@
     const sorted=Object.entries(skuMap).sort((a,b)=>b[1]-a[1]);
     const total=sorted.reduce((s,e)=>s+e[1],0);
     document.querySelector('#s-top-skus tbody').innerHTML=sorted.length
-      ?sorted.map(([name,qty],i)=>`<tr><td class="rank">${i+1}</td><td><strong>${escHtml(skuLabel(name))}</strong></td><td style="font-weight:700;color:${qty>0?'#3b82f6':'#b6bcc4'}">${fmt(qty)}</td><td style="color:${qty>0?'inherit':'#b6bcc4'}">${total>0?(qty/total*100).toFixed(1):0}%</td></tr>`).join('')
+      ?sorted.map(([name,qty],i)=>`<tr class="sku-clk" onclick="openSkuDetail('${name.replace(/'/g,"\\'")}')"><td class="rank">${i+1}</td><td><strong>${escHtml(skuLabel(name))}</strong> <span style="color:#3b82f6;font-size:10px">🔍</span></td><td style="font-weight:700;color:${qty>0?'#3b82f6':'#b6bcc4'}">${fmt(qty)}</td><td style="color:${qty>0?'inherit':'#b6bcc4'}">${total>0?(qty/total*100).toFixed(1):0}%</td></tr>`).join('')
       :'<tr><td colspan="4" class="empty">No data</td></tr>';
   }
 
@@ -575,9 +606,30 @@
     const ml=document.getElementById('sku-rev-method');
     if(ml) ml.textContent=useFixedPrice?'Revenue · standard price':'Revenue ≈ estimated';
     document.querySelector('#s-top-skus-rev tbody').innerHTML=sorted.length
-      ?sorted.map(([name,amt],i)=>`<tr><td class="rank">${i+1}</td><td><strong>${escHtml(skuLabel(name))}</strong></td><td class="amount" style="${amt>0?'':'color:#b6bcc4'}">${fmtRM(amt)}</td><td style="color:${amt>0?'inherit':'#b6bcc4'}">${(amt/total*100).toFixed(1)}%</td></tr>`).join('')
+      ?sorted.map(([name,amt],i)=>`<tr class="sku-clk" onclick="openSkuDetail('${name.replace(/'/g,"\\'")}')"><td class="rank">${i+1}</td><td><strong>${escHtml(skuLabel(name))}</strong> <span style="color:#3b82f6;font-size:10px">🔍</span></td><td class="amount" style="${amt>0?'':'color:#b6bcc4'}">${fmtRM(amt)}</td><td style="color:${amt>0?'inherit':'#b6bcc4'}">${(amt/total*100).toFixed(1)}%</td></tr>`).join('')
       :'<tr><td colspan="4" class="empty">No data</td></tr>';
   }
+
+  // Unit price used for a SKU's amount (fixed for Raymond/Carol, else estimated)
+  function skuUnitPrice(sku){ return useFixedPrice ? (SKU_PRICE[sku]||0) : (getSkuPrices()[sku]||0); }
+
+  // Which customers' orders a SKU came from, this period
+  function openSkuDetail(sku){
+    const data=getPeriodData().curData;
+    const price=skuUnitPrice(sku);
+    const by={};
+    data.forEach(r=>{ const q=parseFloat(r[sku])||0; if(q<=0)return; const c=r['COMPANY']||'?'; if(!by[c])by[c]={orders:0,qty:0}; by[c].orders++; by[c].qty+=q; });
+    const rows=Object.entries(by).sort((a,b)=>b[1].qty-a[1].qty);
+    const totQty=rows.reduce((s,e)=>s+e[1].qty,0);
+    const lbl=(document.getElementById('sku-period-label')||{}).textContent||'';
+    document.getElementById('skuModalTitle').textContent=skuLabel(sku);
+    document.getElementById('skuModalSub').textContent=(lbl?lbl+' · ':'')+rows.length+' customer'+(rows.length===1?'':'s')+' · '+fmt(totQty)+' units'+(price?' · '+fmtRM(totQty*price):'');
+    document.getElementById('skuModalBody').innerHTML=rows.length
+      ?rows.map(([c,d],i)=>`<tr><td class="rank">${i+1}</td><td><strong>${escHtml(c)}</strong></td><td>${d.orders}</td><td style="font-weight:700;color:#3b82f6">${fmt(d.qty)}</td><td class="amount">${price?fmtRM(d.qty*price):'—'}</td></tr>`).join('')
+      :'<tr><td colspan="5" class="empty" style="padding:24px;text-align:center;color:#9ca3af">No orders this period</td></tr>';
+    document.getElementById('skuModal').classList.add('show');
+  }
+  function closeSkuModal(){ document.getElementById('skuModal').classList.remove('show'); }
 
 
   async function loadAll() {
