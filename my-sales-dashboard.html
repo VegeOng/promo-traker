@@ -254,7 +254,7 @@
     <div class="section-title">💰 SKU Ranking · by Revenue</div>
     <div class="table-card">
       <div class="period-bar">
-        <span class="period-title">Revenue ≈ estimated (from order totals)</span>
+        <span class="period-title" id="sku-rev-method">Revenue</span>
         <span id="sku-rev-period-label" style="font-size:12px;color:#6b7280"></span>
       </div>
       <table class="data-table" id="s-top-skus-rev">
@@ -500,11 +500,24 @@
     const sorted=Object.entries(skuMap).sort((a,b)=>b[1]-a[1]);
     const total=sorted.reduce((s,e)=>s+e[1],0);
     document.querySelector('#s-top-skus tbody').innerHTML=sorted.length
-      ?sorted.map(([name,qty],i)=>`<tr><td class="rank">${i+1}</td><td><strong>${escHtml(name)}</strong></td><td style="font-weight:700;color:#3b82f6">${fmt(qty)}</td><td>${total>0?(qty/total*100).toFixed(1):0}%</td></tr>`).join('')
+      ?sorted.map(([name,qty],i)=>`<tr><td class="rank">${i+1}</td><td><strong>${escHtml(skuLabel(name))}</strong></td><td style="font-weight:700;color:#3b82f6">${fmt(qty)}</td><td>${total>0?(qty/total*100).toFixed(1):0}%</td></tr>`).join('')
       :'<tr><td colspan="4" class="empty">No data</td></tr>';
   }
 
-  // Reference unit price per SKU, derived from single-SKU orders (median), cached
+  // Fixed selling prices — apply ONLY for Raymond & Carol. Keyed by data column name.
+  const SKU_PRICE={
+    "KPM (PCS)":3.8,"CLM (PCS)":3.8,"KPM":13.9,"CLM":13.9,"SHCR":13.9,"SHTY":13.9,"SHSS":13.9,
+    "SPM - BBQ":1,"BBQ (BOX)":20,"BBQ (BAG)":5,"SPM - MALA":1,"MALA (BOX)":20,"MALA (BAG)":5,
+    "TYSN":8.5,"TYSP":8.5,"TMSP":8.5,"SMTS":3.8,"SMCL":3.8,"SPTS":3.8,"SPCL":3.8,"SPGT":3.8,
+    "GTSN":3.8,"MLDR":3.8,"MLSO":3.8
+  };
+  // Display rename (data column stays the same)
+  const SKU_ALIAS={"SPTS":"POTS","SPCL":"POCL","SPGT":"POGT"};
+  const skuLabel=p=>SKU_ALIAS[p]||p;
+  const FIXED_PRICE_SP=new Set(["RAYMOND","CAROL"]);
+  const useFixedPrice=FIXED_PRICE_SP.has((userName||'').trim().toUpperCase());
+
+  // Reference unit price per SKU, derived from single-SKU orders (median), cached — fallback for non Raymond/Carol
   let _skuPrices=null,_skuPricesN=-1;
   function getSkuPrices(){
     if(_skuPrices && _skuPricesN===allMyData.length) return _skuPrices;
@@ -522,24 +535,35 @@
     return prices;
   }
 
-  // SKU revenue: allocate each order's real TOTAL (RM) across its SKUs by qty × ref price
+  // SKU revenue ranking.
+  // Raymond & Carol → fixed price (qty × SKU_PRICE). Others → estimated from order totals.
   function renderTopSkusRevenue(data){
     data = data || getPeriodData().curData;
-    const prices=getSkuPrices();
     const rev={};
-    data.forEach(r=>{
-      const filled=PRODUCTS.filter(p=>parseFloat(r[p])>0);
-      if(!filled.length)return;
-      const tot=getTotalField(r);
-      const qtySum=filled.reduce((s,p)=>s+parseFloat(r[p]),0);
-      let refSum=0;const refVal={};
-      filled.forEach(p=>{const v=parseFloat(r[p])*(prices[p]||0);refVal[p]=v;refSum+=v;});
-      filled.forEach(p=>{const alloc=refSum>0?tot*(refVal[p]/refSum):(qtySum>0?tot*parseFloat(r[p])/qtySum:0);rev[p]=(rev[p]||0)+alloc;});
-    });
+    if(useFixedPrice){
+      PRODUCTS.forEach(p=>{
+        const price=SKU_PRICE[p]||0; if(!price)return;
+        const qty=data.reduce((s,r)=>s+(parseFloat(r[p])||0),0);
+        if(qty>0) rev[p]=qty*price;
+      });
+    } else {
+      const prices=getSkuPrices();
+      data.forEach(r=>{
+        const filled=PRODUCTS.filter(p=>parseFloat(r[p])>0);
+        if(!filled.length)return;
+        const tot=getTotalField(r);
+        const qtySum=filled.reduce((s,p)=>s+parseFloat(r[p]),0);
+        let refSum=0;const refVal={};
+        filled.forEach(p=>{const v=parseFloat(r[p])*(prices[p]||0);refVal[p]=v;refSum+=v;});
+        filled.forEach(p=>{const alloc=refSum>0?tot*(refVal[p]/refSum):(qtySum>0?tot*parseFloat(r[p])/qtySum:0);rev[p]=(rev[p]||0)+alloc;});
+      });
+    }
     const sorted=Object.entries(rev).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]);
     const total=sorted.reduce((s,e)=>s+e[1],0)||1;
+    const ml=document.getElementById('sku-rev-method');
+    if(ml) ml.textContent=useFixedPrice?'Revenue · standard price':'Revenue ≈ estimated';
     document.querySelector('#s-top-skus-rev tbody').innerHTML=sorted.length
-      ?sorted.map(([name,amt],i)=>`<tr><td class="rank">${i+1}</td><td><strong>${escHtml(name)}</strong></td><td class="amount">${fmtRM(amt)}</td><td>${(amt/total*100).toFixed(1)}%</td></tr>`).join('')
+      ?sorted.map(([name,amt],i)=>`<tr><td class="rank">${i+1}</td><td><strong>${escHtml(skuLabel(name))}</strong></td><td class="amount">${fmtRM(amt)}</td><td>${(amt/total*100).toFixed(1)}%</td></tr>`).join('')
       :'<tr><td colspan="4" class="empty">No data</td></tr>';
   }
 
