@@ -98,14 +98,15 @@
   .report-card .r-status.has { color: #166534; font-weight: 600; }
   .report-card .r-status.overdue { color: #dc2626; font-weight: 600; }
 
-  .report-modal { display:none; position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:100; align-items:flex-end; justify-content:center; }
+  /* Full-page feel (not a dialog/sheet) — covers the whole viewport like a separate screen */
+  .report-modal { display:none; position:fixed; inset:0; background:#fafafa; z-index:100; flex-direction:column; }
   .report-modal.show { display:flex; }
-  .report-modal-box { background:white; width:100%; max-width:560px; max-height:88vh; border-radius:16px 16px 0 0; display:flex; flex-direction:column; overflow:hidden; }
-  @media(min-width:600px){ .report-modal{align-items:center} .report-modal-box{border-radius:16px} }
-  .report-modal-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; padding:16px 18px; border-bottom:1px solid #eef0ee; }
-  .report-modal-title { font-size:17px; font-weight:800; color:#14281d; }
-  .report-modal-x { border:none; background:#f3f4f6; color:#374151; width:30px; height:30px; border-radius:8px; font-size:15px; cursor:pointer; flex-shrink:0; }
-  .report-modal-body { overflow-y:auto; padding: 16px 18px; }
+  .report-modal-box { background:transparent; width:100%; max-width:900px; margin:0 auto; height:100%; display:flex; flex-direction:column; overflow:hidden; }
+  .report-modal-head { display:flex; align-items:center; gap:12px; padding:16px 20px; background:white; box-shadow:0 1px 3px rgba(0,0,0,.05); position:sticky; top:0; z-index:2; }
+  .report-modal-x { border:1px solid #e5e7eb; background:white; color:#6b7280; padding:6px 12px; border-radius:8px; font-size:13px; cursor:pointer; flex-shrink:0; }
+  .report-modal-x:hover { background:#f9fafb; }
+  .report-modal-title { font-size:18px; font-weight:800; color:#166534; }
+  .report-modal-body { overflow-y:auto; padding: 20px; flex:1; }
   .report-upload-box { background:#f9fafb; border:1px solid #e5e7eb; border-radius:12px; padding:14px; margin-bottom:16px; }
   .report-upload-row { display:flex; gap:8px; margin-bottom:8px; flex-wrap:wrap; }
   .report-upload-row select, .report-upload-row input[type=text] { flex:1; min-width:90px; padding:8px 10px; border:1.5px solid #e5e7eb; border-radius:8px; font-size:13px; }
@@ -132,6 +133,9 @@
   .report-rank-row .rr-name { color:#1f2937; font-weight:600; }
   .report-rank-row .rr-amt { color:#166534; font-weight:700; }
   .report-analysis-empty { font-size:12px; color:#9ca3af; padding:8px 0; }
+  .report-sku-table-wrap { overflow-x:auto; margin-bottom:4px; }
+  .report-sku-table-wrap table.data-table { font-size:12px; white-space:nowrap; }
+  .ra-unmapped { font-size:10px; color:#d97706; background:#fef3c7; padding:1px 6px; border-radius:20px; }
 
   /* Period toggle */
   .period-bar { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid #e5e7eb; flex-wrap: wrap; gap: 8px; }
@@ -334,8 +338,8 @@
 <div class="report-modal" id="reportModal" onclick="if(event.target===this)closeReportModal()">
   <div class="report-modal-box">
     <div class="report-modal-head">
+      <button class="report-modal-x" onclick="closeReportModal()">← Back</button>
       <div class="report-modal-title" id="reportModalTitle">Customer</div>
-      <button class="report-modal-x" onclick="closeReportModal()">✕</button>
     </div>
     <div class="report-modal-body">
       <div id="reportAnalysisBox"></div>
@@ -731,6 +735,22 @@
     'SOON HSING': 'SOON HSING TRADING SDN BHD',
     'HM TRACK DEAL': 'HM TRACK DEAL SDN BHD',
   };
+  // Distributor's own Item Code (from their sell-out export, e.g. MV00001) → our internal SKU column.
+  // Only confident matches are mapped — the rest show as "unmapped" in the UI rather than guess wrong,
+  // since this drives a sell-in vs sell-out number. Confirm with vege to fill in the gaps.
+  const ITEM_CODE_TO_SKU = {
+    'MV00001': 'KPM',          // Kampua Mee (Original) box
+    'MV00002': 'CLM',          // Kampua Mee Chili Limau box
+    'MV00009': 'SPM - BBQ',    // BBQ Soy Protein Meat, small bag
+    'MV00010': 'SPM - MALA',   // Spicy Mala Soy Protein Meat, small bag
+    'MV00011': 'BBQ (BAG)',    // BBQ Soy Protein Meat, packs
+    'MV00012': 'MALA (BAG)',   // Spicy Mala Soy Protein Meat, packs
+    'MV00015': 'KPM',          // Kampua Mee Original + Foc glass container (promo bundle)
+    'MV00016': 'CLM',          // Kampua Mee Chili Limau + Foc glass container (promo bundle)
+    // MV00003/04 (stand pouch KPM/CLM), MV00005/08 (Green Tomyam variants) and
+    // MV00006/07 (Shake Mee variants) aren't mapped yet — unclear which of our SKU
+    // columns (GTSN/SHTY/SHCR/SHSS/etc.) they correspond to.
+  };
   let selloutActiveCustomer = null;
   let selloutHistoryCache = {}; // customer -> sellout_reports rows
   let selloutLinesCache = {};   // customer -> sellout_report_lines rows (all periods)
@@ -950,6 +970,26 @@
     latestLines.forEach(l=>{ const k=l.downstream_customer||'(unknown)'; byShop[k]=(byShop[k]||0)+lineAmt(l); });
     const shopRank = Object.entries(byShop).sort((a,b)=>b[1]-a[1]).slice(0,8);
 
+    // Per-SKU breakdown: what they bought from us vs what they sold out vs est. stock left, by item
+    const lineQty = l => (l.cancelled ? 0 : (l.doc_type==='CN' ? -1 : 1) * (l.qty||0));
+    const byItem = {}; // item_code -> { desc, qtyLatest, qtyAllTime }
+    lines.forEach(l=>{
+      const code = l.item_code || '(no code)';
+      if (!byItem[code]) byItem[code] = { desc: l.item_description||'', qtyLatest:0, qtyAllTime:0 };
+      byItem[code].qtyAllTime += lineQty(l);
+      if (reportPeriod[l.report_id]===latestP) byItem[code].qtyLatest += lineQty(l);
+    });
+    const skuRows = Object.entries(byItem).sort((a,b)=>b[1].qtyLatest-a[1].qtyLatest).map(([code,d])=>{
+      const ourSku = ITEM_CODE_TO_SKU[code];
+      let sellInQtyLatest=null, estQtyRemaining=null;
+      if (ourSku && company) {
+        sellInQtyLatest = companyRows.filter(r=>parseInt(r['YEAR'])===latestY && parseInt(r['MONTH'])===latestM).reduce((s,r)=>s+(parseFloat(r[ourSku])||0),0);
+        const sellInQtyAllTime = companyRows.filter(r=>{const p=parseInt(r['YEAR'])*12+parseInt(r['MONTH']); return p>=minP;}).reduce((s,r)=>s+(parseFloat(r[ourSku])||0),0);
+        estQtyRemaining = sellInQtyAllTime - d.qtyAllTime;
+      }
+      return { code, desc:d.desc, qtyLatest:d.qtyLatest, sellInQtyLatest, estQtyRemaining, ourSku };
+    });
+
     box.innerHTML = `
       <div class="report-analysis-stats">
         <div class="report-analysis-stat">
@@ -970,6 +1010,21 @@
       </div>
       <div class="report-rank-title">🏪 Top downstream outlets · ${selloutMonthLabel(latestY,latestM)}</div>
       ${shopRank.length ? shopRank.map(([name,amt],i)=>`<div class="report-rank-row"><span class="rr-name">${i+1}. ${escHtml(name)}</span><span class="rr-amt">${fmtRM(amt)}</span></div>`).join('') : '<div class="report-analysis-empty">No downstream breakdown for this period</div>'}
+
+      <div class="report-rank-title">📦 By SKU · ${selloutMonthLabel(latestY,latestM)}</div>
+      <div class="report-sku-table-wrap">
+        <table class="data-table">
+          <thead><tr><th>Item</th><th>Sold out (units)</th><th>Sell-in (units, same month)</th><th>Est. stock left (units)</th></tr></thead>
+          <tbody>
+            ${skuRows.length ? skuRows.map(r=>`<tr>
+              <td><strong>${escHtml(r.code)}</strong><div style="font-size:10px;color:#9ca3af;max-width:220px;white-space:normal">${escHtml(r.desc)}</div></td>
+              <td style="font-weight:700">${fmt(r.qtyLatest)}</td>
+              <td>${r.ourSku!=null ? fmt(r.sellInQtyLatest) : '<span class="ra-unmapped">unmapped SKU</span>'}</td>
+              <td style="${r.estQtyRemaining!=null && r.estQtyRemaining<0?'color:#dc2626;font-weight:700':''}">${r.estQtyRemaining!=null ? fmt(r.estQtyRemaining) : '—'}</td>
+            </tr>`).join('') : '<tr><td colspan="4" class="empty">No SKU breakdown for this period</td></tr>'}
+          </tbody>
+        </table>
+      </div>
     `;
   }
 
