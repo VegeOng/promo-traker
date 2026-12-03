@@ -178,7 +178,11 @@ body{background:var(--bg);color:var(--t1);font-family:var(--font);min-height:100
       </div>
       <div class="filter-field" id="f-month-wrap">
         <label>Month</label>
-        <input type="month" id="f-month">
+        <div style="display:flex;align-items:center;gap:4px;">
+          <button type="button" onclick="shiftMonth(-1)" style="padding:8px 10px;border:1.5px solid var(--b1);border-radius:var(--r);background:var(--s1);cursor:pointer;font-size:14px;line-height:1;">◀</button>
+          <input type="month" id="f-month" style="flex:1;min-width:0;">
+          <button type="button" onclick="shiftMonth(1)" style="padding:8px 10px;border:1.5px solid var(--b1);border-radius:var(--r);background:var(--s1);cursor:pointer;font-size:14px;line-height:1;">▶</button>
+        </div>
       </div>
       <div class="filter-field" id="f-range-wrap" style="display:none;min-width:220px;">
         <label>Date Range</label>
@@ -387,6 +391,14 @@ let csFilter=''; // '' | 'never' | 'stale' | 'ok'
 let tlShowNoPromo=false;
 
 document.getElementById('f-month').value=new Date().toISOString().slice(0,7);
+
+function shiftMonth(delta){
+  const inp=document.getElementById('f-month');
+  const [y,m]=(inp.value||new Date().toISOString().slice(0,7)).split('-').map(Number);
+  const d=new Date(y, m-1+delta, 1);
+  inp.value=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
+  renderAll();
+}
 
 async function loadData(){
   try{
