@@ -969,10 +969,12 @@
     const sellOutAllTime = lines.reduce((s,l)=>s+lineAmt(l),0);
     const estRemaining = sellInSinceTracking - sellOutAllTime;
 
-    // Downstream shop ranking for the latest period
-    const byShop = {};
+    // Downstream shop ranking — this month only, and cumulative since tracking began
+    const byShop = {}, byShopAllTime = {};
     latestLines.forEach(l=>{ const k=l.downstream_customer||'(unknown)'; byShop[k]=(byShop[k]||0)+lineAmt(l); });
+    lines.forEach(l=>{ const k=l.downstream_customer||'(unknown)'; byShopAllTime[k]=(byShopAllTime[k]||0)+lineAmt(l); });
     const shopRank = Object.entries(byShop).sort((a,b)=>b[1]-a[1]).slice(0,8);
+    const shopRankAllTime = Object.entries(byShopAllTime).sort((a,b)=>b[1]-a[1]).slice(0,8);
 
     // Per-SKU breakdown: what they bought from us vs what they sold out vs est. stock left, by item
     const lineQty = l => (l.cancelled ? 0 : (l.doc_type==='CN' ? -1 : 1) * (l.qty||0));
@@ -994,7 +996,7 @@
       return { code, desc:d.desc, qtyLatest:d.qtyLatest, sellInQtyLatest, estQtyRemaining, ourSku };
     });
 
-    return { latestY, latestM, sellOutLatest, sellOutPrev, momPct, sellInLatest, sellInSinceTracking, sellOutAllTime, estRemaining, shopRank, skuRows, minP };
+    return { latestY, latestM, sellOutLatest, sellOutPrev, momPct, sellInLatest, sellInSinceTracking, sellOutAllTime, estRemaining, shopRank, shopRankAllTime, skuRows, minP };
   }
 
   function renderReportAnalysis(cust){
@@ -1007,7 +1009,7 @@
         : '';
       return;
     }
-    const { latestY, latestM, momPct, sellOutLatest, sellInLatest, estRemaining, minP, shopRank, skuRows } = a;
+    const { latestY, latestM, momPct, sellOutLatest, sellInLatest, estRemaining, minP, shopRank, shopRankAllTime, skuRows } = a;
     const monthNet = sellInLatest - sellOutLatest; // this month only: sell-in minus sell-out
     const sinceLabel = selloutMonthLabel(Math.floor(minP/12), minP%12||12);
 
@@ -1034,8 +1036,11 @@
           <div class="ra-sub">since ${sinceLabel}</div>
         </div>
       </div>
-      <div class="report-rank-title">🏪 Top downstream outlets · ${selloutMonthLabel(latestY,latestM)}</div>
+      <div class="report-rank-title">🏪 Top downstream outlets · This Month (${selloutMonthLabel(latestY,latestM)})</div>
       ${shopRank.length ? shopRank.map(([name,amt],i)=>`<div class="report-rank-row"><span class="rr-name">${i+1}. ${escHtml(name)}</span><span class="rr-amt">${fmtRM(amt)}</span></div>`).join('') : '<div class="report-analysis-empty">No downstream breakdown for this period</div>'}
+
+      <div class="report-rank-title">🏪 Top downstream outlets · Cumulative (since ${sinceLabel})</div>
+      ${shopRankAllTime.length ? shopRankAllTime.map(([name,amt],i)=>`<div class="report-rank-row"><span class="rr-name">${i+1}. ${escHtml(name)}</span><span class="rr-amt">${fmtRM(amt)}</span></div>`).join('') : '<div class="report-analysis-empty">No downstream breakdown yet</div>'}
 
       <div class="report-rank-title">📦 By SKU · ${selloutMonthLabel(latestY,latestM)}</div>
       <div class="report-sku-table-wrap">
