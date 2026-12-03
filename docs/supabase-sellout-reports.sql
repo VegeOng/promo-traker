@@ -40,3 +40,33 @@ create policy "sellout_reports_bucket_read" on storage.objects
 drop policy if exists "sellout_reports_bucket_write" on storage.objects;
 create policy "sellout_reports_bucket_write" on storage.objects
   for insert with check (bucket_id = 'sellout-reports');
+
+-- v2：Excel/CSV 上传时自动解析出的明细行（每行=卖给一个下游门店的一笔货）
+create table if not exists sellout_report_lines (
+  id                  bigint generated always as identity primary key,
+  report_id           bigint not null references sellout_reports(id) on delete cascade,
+  invoice_date        date,                    -- Document Date
+  doc_type            text,                    -- IV=发票 / CN=退货
+  doc_no              text,                    -- Document No.
+  downstream_customer text,                    -- Company Name (下游门店)
+  item_code           text,                    -- Item Code (MVxxxxx)
+  item_description    text,                    -- Item Description
+  qty                 numeric,
+  unit_price          numeric,
+  subtotal            numeric,
+  cancelled           boolean default false
+);
+
+create index if not exists idx_sellout_lines_report on sellout_report_lines (report_id);
+create index if not exists idx_sellout_lines_downstream on sellout_report_lines (downstream_customer);
+
+alter table sellout_report_lines enable row level security;
+
+drop policy if exists "sellout_lines_select" on sellout_report_lines;
+create policy "sellout_lines_select" on sellout_report_lines for select using (true);
+
+drop policy if exists "sellout_lines_insert" on sellout_report_lines;
+create policy "sellout_lines_insert" on sellout_report_lines for insert with check (true);
+
+drop policy if exists "sellout_lines_delete" on sellout_report_lines;
+create policy "sellout_lines_delete" on sellout_report_lines for delete using (true);

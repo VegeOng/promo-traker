@@ -6,6 +6,7 @@
 <title>My Sales Dashboard - MamaVege</title>
 <script src="/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #fafafa; min-height: 100vh; color: #1f2937; }
@@ -118,6 +119,19 @@
   .report-history-meta { font-size:11px; color:#9ca3af; margin-top:2px; }
   .report-history-link { font-size:12px; font-weight:700; color:#166534; text-decoration:none; border:1px solid #166534; padding:5px 10px; border-radius:7px; white-space:nowrap; }
   .report-history-link:hover { background:#166534; color:white; }
+
+  .report-analysis-box { margin-bottom:16px; }
+  .report-analysis-stats { display:grid; grid-template-columns: repeat(3,1fr); gap:8px; margin-bottom:12px; }
+  .report-analysis-stat { background:#f9fafb; border:1px solid #e5e7eb; border-radius:10px; padding:10px; text-align:center; }
+  .report-analysis-stat .ra-label { font-size:10px; font-weight:700; color:#9ca3af; text-transform:uppercase; letter-spacing:.04em; margin-bottom:4px; }
+  .report-analysis-stat .ra-val { font-size:15px; font-weight:800; color:#1f2937; }
+  .report-analysis-stat .ra-sub { font-size:10px; color:#9ca3af; margin-top:2px; }
+  .report-rank-title { font-size:12px; font-weight:700; color:#374151; margin:10px 0 6px; }
+  .report-rank-row { display:flex; justify-content:space-between; align-items:center; font-size:12px; padding:6px 0; border-bottom:1px solid #f3f4f6; }
+  .report-rank-row:last-child { border-bottom:none; }
+  .report-rank-row .rr-name { color:#1f2937; font-weight:600; }
+  .report-rank-row .rr-amt { color:#166534; font-weight:700; }
+  .report-analysis-empty { font-size:12px; color:#9ca3af; padding:8px 0; }
 
   /* Period toggle */
   .period-bar { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid #e5e7eb; flex-wrap: wrap; gap: 8px; }
@@ -324,6 +338,7 @@
       <button class="report-modal-x" onclick="closeReportModal()">✕</button>
     </div>
     <div class="report-modal-body">
+      <div id="reportAnalysisBox"></div>
       <div class="report-upload-box">
         <div style="font-size:12px;font-weight:700;color:#374151;margin-bottom:8px">⬆️ Upload new report</div>
         <div class="report-upload-row">
@@ -709,8 +724,16 @@
     RAYMOND: ['SOON HENG', 'KIM GUAN HAP KEE', 'SOON HSING', 'HM TRACK DEAL'],
     CAROL: [],
   };
+  // Card name → exact COMPANY name in our own sales sheet (for sell-in comparison)
+  const CUSTOMER_COMPANY_ALIASES = {
+    'SOON HENG': 'SYARIKAT SOON HENG SDN BHD',
+    'KIM GUAN HAP KEE': 'KIM GUAN HAP KEE SDN. BHD.',
+    'SOON HSING': 'SOON HSING TRADING SDN BHD',
+    'HM TRACK DEAL': 'HM TRACK DEAL SDN BHD',
+  };
   let selloutActiveCustomer = null;
-  let selloutHistoryCache = {}; // customer -> rows
+  let selloutHistoryCache = {}; // customer -> sellout_reports rows
+  let selloutLinesCache = {};   // customer -> sellout_report_lines rows (all periods)
 
   function selloutMonthLabel(y,m){ return mNames[m-1]+' '+y; }
 
@@ -743,7 +766,7 @@
     }).join('');
   }
 
-  function openReportModal(cust){
+  async function openReportModal(cust){
     selloutActiveCustomer = cust;
     document.getElementById('reportModalTitle').textContent = cust;
     document.getElementById('reportUploadMsg').textContent = '';
@@ -755,7 +778,10 @@
     document.getElementById('reportUploadMonth').value = String(thisM===1?12:thisM-1); // default: last month's report
     if ((thisM===1)) yearSel.value = String(thisY-1);
     renderReportHistory();
+    document.getElementById('reportAnalysisBox').innerHTML = '<div class="report-analysis-empty">Loading analysis…</div>';
     document.getElementById('reportModal').classList.add('show');
+    await loadSelloutLines(cust);
+    renderReportAnalysis(cust);
   }
   function closeReportModal(){ document.getElementById('reportModal').classList.remove('show'); selloutActiveCustomer=null; }
 
@@ -770,6 +796,60 @@
           <a class="report-history-link" href="${r.file_url}" target="_blank" rel="noopener">View</a>
         </div>`).join('')
       : '<div class="empty">No reports uploaded yet</div>';
+  }
+
+  // Recognised header names (case-insensitive, trimmed) in a distributor's sell-out export → our field names
+  const SELLOUT_HEADER_MAP = {
+    'document date':'invoice_date', 'date':'invoice_date',
+    'document type':'doc_type', 'type':'doc_type',
+    'document no.':'doc_no', 'document no':'doc_no',
+    'company name':'downstream_customer', 'customer name':'downstream_customer', 'customer':'downstream_customer',
+    'item code':'item_code',
+    'item description':'item_description', 'description':'item_description',
+    'qty':'qty', 'quantity':'qty',
+    'unit price':'unit_price',
+    'sub total':'subtotal', 'subtotal':'subtotal', 'amount':'subtotal',
+    'cancelled':'cancelled', 'canceled':'cancelled',
+  };
+  function excelSerialToDate(v){
+    if (v==null || v==='') return null;
+    const n = Number(v);
+    if (!isNaN(n) && n>1000) { const d=new Date(Math.round((n-25569)*86400*1000)); return d.toISOString().slice(0,10); }
+    const d = new Date(v); return isNaN(d) ? null : d.toISOString().slice(0,10);
+  }
+  // Parses a distributor's sell-out Excel/CSV export into line items. Returns [] if the file
+  // isn't a spreadsheet or has none of the recognised headers (so it's just stored as-is).
+  function parseSelloutSpreadsheet(file, arrayBuffer){
+    const ext = (file.name.split('.').pop()||'').toLowerCase();
+    if (!['xlsx','xls','csv'].includes(ext)) return [];
+    const wb = XLSX.read(arrayBuffer, { type:'array', cellDates:false });
+    const sheet = wb.Sheets[wb.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json(sheet, { header:1, defval:'' });
+    if (!rows.length) return [];
+    const headerRow = rows[0].map(h=>String(h||'').trim().toLowerCase());
+    const colIdx = {};
+    headerRow.forEach((h,i)=>{ if (SELLOUT_HEADER_MAP[h]) colIdx[SELLOUT_HEADER_MAP[h]] = i; });
+    if (!colIdx.item_code && !colIdx.downstream_customer) return []; // doesn't look like a recognised export
+    const lines = [];
+    for (let i=1;i<rows.length;i++){
+      const r = rows[i];
+      const itemCode = colIdx.item_code!=null ? String(r[colIdx.item_code]||'').trim() : '';
+      const downstream = colIdx.downstream_customer!=null ? String(r[colIdx.downstream_customer]||'').trim() : '';
+      if (!itemCode && !downstream) continue; // blank row
+      lines.push({
+        invoice_date: colIdx.invoice_date!=null ? excelSerialToDate(r[colIdx.invoice_date]) : null,
+        doc_type: colIdx.doc_type!=null ? String(r[colIdx.doc_type]||'').trim() : null,
+        doc_no: colIdx.doc_no!=null ? String(r[colIdx.doc_no]||'').trim() : null,
+        downstream_customer: downstream || null,
+        item_code: itemCode || null,
+        item_description: colIdx.item_description!=null ? String(r[colIdx.item_description]||'').trim() : null,
+        qty: colIdx.qty!=null ? (parseFloat(r[colIdx.qty])||0) : null,
+        unit_price: colIdx.unit_price!=null ? (parseFloat(r[colIdx.unit_price])||0) : null,
+        subtotal: colIdx.subtotal!=null ? (parseFloat(r[colIdx.subtotal])||0) : 0,
+        cancelled: colIdx.cancelled!=null ? /check/i.test(String(r[colIdx.cancelled]||'')) && !/uncheck/i.test(String(r[colIdx.cancelled]||'')) : false,
+      });
+    }
+    return lines;
   }
 
   async function uploadSelloutReport(){
@@ -788,25 +868,109 @@
       const { error: upErr } = await supa.storage.from('sellout-reports').upload(path, file, { upsert:false });
       if (upErr) throw upErr;
       const { data: urlData } = supa.storage.from('sellout-reports').getPublicUrl(path);
-      const { error: insErr } = await supa.from('sellout_reports').insert({
+      const { data: insData, error: insErr } = await supa.from('sellout_reports').insert({
         sales_person: userName.trim().toUpperCase(),
         customer_name: selloutActiveCustomer,
         period_year: year, period_month: month,
         file_url: urlData.publicUrl, file_name: file.name,
         note: document.getElementById('reportUploadNote').value.trim() || null,
         uploaded_by: userName,
-      });
+      }).select().single();
       if (insErr) throw insErr;
-      msg.style.color='#166534'; msg.textContent='✅ Uploaded!';
+
+      // Try to auto-parse line items (Excel/CSV only; PDF/images are just stored as-is)
+      let parsedCount = 0;
+      try {
+        const buf = await file.arrayBuffer();
+        const lines = parseSelloutSpreadsheet(file, buf);
+        if (lines.length) {
+          const { error: linesErr } = await supa.from('sellout_report_lines').insert(lines.map(l=>({ ...l, report_id: insData.id })));
+          if (linesErr) throw linesErr;
+          parsedCount = lines.length;
+        }
+      } catch(parseErr) { console.error('sellout line parse failed', parseErr); }
+
+      msg.style.color='#166534';
+      msg.textContent = parsedCount ? `✅ Uploaded + auto-read ${parsedCount} line items` : '✅ Uploaded!';
       fileInput.value=''; document.getElementById('reportUploadNote').value='';
       await renderSelloutCards();
+      await loadSelloutLines(selloutActiveCustomer);
       renderReportHistory();
+      renderReportAnalysis(selloutActiveCustomer);
     } catch(e) {
       console.error(e);
       msg.style.color='#dc2626'; msg.textContent='❌ Upload failed: '+(e.message||'unknown error');
     } finally {
       btn.disabled = false;
     }
+  }
+
+  async function loadSelloutLines(cust){
+    const reports = selloutHistoryCache[cust] || [];
+    if (!reports.length) { selloutLinesCache[cust] = []; return; }
+    const { data } = await supa.from('sellout_report_lines').select('*').in('report_id', reports.map(r=>r.id));
+    selloutLinesCache[cust] = data || [];
+  }
+
+  function renderReportAnalysis(cust){
+    const box = document.getElementById('reportAnalysisBox');
+    const reports = selloutHistoryCache[cust] || [];
+    const lines = selloutLinesCache[cust] || [];
+    if (!reports.length || !lines.length) {
+      box.innerHTML = reports.length
+        ? '<div class="report-analysis-empty">No auto-read line items for this customer yet (file may be a PDF/image, or an unrecognised format).</div>'
+        : '';
+      return;
+    }
+    const reportPeriod = {}; reports.forEach(r=>{ reportPeriod[r.id] = r.period_year*12+r.period_month; });
+    const lineAmt = l => (l.cancelled ? 0 : (l.doc_type==='CN' ? -1 : 1) * (l.subtotal||0));
+
+    // Latest period with parsed lines
+    const periodsWithLines = [...new Set(lines.map(l=>reportPeriod[l.report_id]))].sort((a,b)=>b-a);
+    const latestP = periodsWithLines[0];
+    const prevP = periodsWithLines[1];
+    const latestLines = lines.filter(l=>reportPeriod[l.report_id]===latestP);
+    const prevLines = prevP!=null ? lines.filter(l=>reportPeriod[l.report_id]===prevP) : [];
+    const sellOutLatest = latestLines.reduce((s,l)=>s+lineAmt(l),0);
+    const sellOutPrev = prevLines.reduce((s,l)=>s+lineAmt(l),0);
+    const momPct = sellOutPrev>0 ? Math.round((sellOutLatest-sellOutPrev)/sellOutPrev*100) : null;
+    const latestY = Math.floor(latestP/12), latestM = latestP%12 || 12;
+
+    // Sell-in (from our own invoices) for the same period + cumulative since tracking began
+    const company = CUSTOMER_COMPANY_ALIASES[cust];
+    const minP = Math.min(...reports.map(r=>r.period_year*12+r.period_month));
+    const companyRows = company ? allMyData.filter(r=>(r['COMPANY']||'').trim().toUpperCase()===company.toUpperCase()) : [];
+    const sellInLatest = companyRows.filter(r=>parseInt(r['YEAR'])===latestY && parseInt(r['MONTH'])===latestM).reduce((s,r)=>s+getTotalField(r),0);
+    const sellInSinceTracking = companyRows.filter(r=>{const p=parseInt(r['YEAR'])*12+parseInt(r['MONTH']); return p>=minP;}).reduce((s,r)=>s+getTotalField(r),0);
+    const sellOutAllTime = lines.reduce((s,l)=>s+lineAmt(l),0);
+    const estRemaining = sellInSinceTracking - sellOutAllTime;
+
+    // Downstream shop ranking for the latest period
+    const byShop = {};
+    latestLines.forEach(l=>{ const k=l.downstream_customer||'(unknown)'; byShop[k]=(byShop[k]||0)+lineAmt(l); });
+    const shopRank = Object.entries(byShop).sort((a,b)=>b[1]-a[1]).slice(0,8);
+
+    box.innerHTML = `
+      <div class="report-analysis-stats">
+        <div class="report-analysis-stat">
+          <div class="ra-label">Sell-out · ${selloutMonthLabel(latestY,latestM)}</div>
+          <div class="ra-val">${fmtRM(sellOutLatest)}</div>
+          <div class="ra-sub">${momPct!==null ? (momPct>=0?'↑':'↓')+' '+Math.abs(momPct)+'% vs prev' : ''}</div>
+        </div>
+        <div class="report-analysis-stat">
+          <div class="ra-label">Sell-in (us → them)</div>
+          <div class="ra-val">${fmtRM(sellInLatest)}</div>
+          <div class="ra-sub">same month</div>
+        </div>
+        <div class="report-analysis-stat">
+          <div class="ra-label">Est. Stock on Hand</div>
+          <div class="ra-val" style="color:${estRemaining<0?'#dc2626':'#1f2937'}">${fmtRM(estRemaining)}</div>
+          <div class="ra-sub">since ${selloutMonthLabel(Math.floor(minP/12),minP%12||12)}</div>
+        </div>
+      </div>
+      <div class="report-rank-title">🏪 Top downstream outlets · ${selloutMonthLabel(latestY,latestM)}</div>
+      ${shopRank.length ? shopRank.map(([name,amt],i)=>`<div class="report-rank-row"><span class="rr-name">${i+1}. ${escHtml(name)}</span><span class="rr-amt">${fmtRM(amt)}</span></div>`).join('') : '<div class="report-analysis-empty">No downstream breakdown for this period</div>'}
+    `;
   }
 
   async function loadAll() {
