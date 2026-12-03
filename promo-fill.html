@@ -179,7 +179,7 @@ textarea{resize:vertical;min-height:72px;line-height:1.5;}
       </div>
       <div class="field" id="w-start">
         <label>Start Date <span class="req">*</span></label>
-        <input type="date" id="f-start">
+        <input type="date" id="f-start" onchange="onStartDateChange(this.value)">
         <span class="err" id="e-start">Please select start date</span>
       </div>
       <div class="field" id="w-end">
@@ -680,7 +680,14 @@ function calcResults() {
   netEl.style.color = net >= 0 ? '#16a34a' : '#dc2626';
 }
 
-// ── Helpers ──────────────────────────────────────────────
+// ── Date helpers ─────────────────────────────────────────
+function onStartDateChange(newStart) {
+  const endEl = document.getElementById('f-end');
+  if (!endEl.value || endEl.value < newStart) {
+    endEl.value = newStart;
+  }
+}
+
 function diffDays(startStr, endStr){
   const a = new Date(startStr+'T00:00:00');
   const b = new Date(endStr+'T00:00:00');
