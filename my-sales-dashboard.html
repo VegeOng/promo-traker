@@ -123,7 +123,8 @@
   .report-history-link:hover { background:#166534; color:white; }
 
   .report-analysis-box { margin-bottom:16px; }
-  .report-analysis-stats { display:grid; grid-template-columns: repeat(3,1fr); gap:8px; margin-bottom:12px; }
+  .report-analysis-stats { display:grid; grid-template-columns: repeat(2,1fr); gap:8px; margin-bottom:12px; }
+  @media (min-width:640px) { .report-analysis-stats { grid-template-columns: repeat(4,1fr); } }
   .report-analysis-stat { background:#f9fafb; border:1px solid #e5e7eb; border-radius:10px; padding:10px; text-align:center; }
   .report-analysis-stat .ra-label { font-size:10px; font-weight:700; color:#9ca3af; text-transform:uppercase; letter-spacing:.04em; margin-bottom:4px; }
   .report-analysis-stat .ra-val { font-size:15px; font-weight:800; color:#1f2937; }
@@ -1007,6 +1008,8 @@
       return;
     }
     const { latestY, latestM, momPct, sellOutLatest, sellInLatest, estRemaining, minP, shopRank, skuRows } = a;
+    const monthNet = sellInLatest - sellOutLatest; // this month only: sell-in minus sell-out
+    const sinceLabel = selloutMonthLabel(Math.floor(minP/12), minP%12||12);
 
     box.innerHTML = `
       <div class="report-analysis-stats">
@@ -1021,9 +1024,14 @@
           <div class="ra-sub">same month</div>
         </div>
         <div class="report-analysis-stat">
-          <div class="ra-label">Est. Stock on Hand</div>
+          <div class="ra-label">Est. Stock — This Month</div>
+          <div class="ra-val" style="color:${monthNet<0?'#dc2626':'#1f2937'}">${monthNet>=0?'+':''}${fmtRM(monthNet)}</div>
+          <div class="ra-sub">sell-in − sell-out, ${selloutMonthLabel(latestY,latestM)} only</div>
+        </div>
+        <div class="report-analysis-stat">
+          <div class="ra-label">Est. Stock — Cumulative</div>
           <div class="ra-val" style="color:${estRemaining<0?'#dc2626':'#1f2937'}">${fmtRM(estRemaining)}</div>
-          <div class="ra-sub">since ${selloutMonthLabel(Math.floor(minP/12),minP%12||12)}</div>
+          <div class="ra-sub">since ${sinceLabel}</div>
         </div>
       </div>
       <div class="report-rank-title">🏪 Top downstream outlets · ${selloutMonthLabel(latestY,latestM)}</div>
@@ -1032,14 +1040,18 @@
       <div class="report-rank-title">📦 By SKU · ${selloutMonthLabel(latestY,latestM)}</div>
       <div class="report-sku-table-wrap">
         <table class="data-table">
-          <thead><tr><th>Item</th><th>Sold out (units)</th><th>Sell-in (units, same month)</th><th>Est. stock left (units)</th></tr></thead>
+          <thead><tr><th>Item</th><th>Sold out (units)</th><th>Sell-in (units, same month)</th><th>This month net</th><th>Cumulative stock left (units, since ${sinceLabel})</th></tr></thead>
           <tbody>
-            ${skuRows.length ? skuRows.map(r=>`<tr>
+            ${skuRows.length ? skuRows.map(r=>{
+              const monthNetQty = r.ourSku!=null ? (r.sellInQtyLatest - r.qtyLatest) : null;
+              return `<tr>
               <td><strong>${escHtml(r.code)}</strong><div style="font-size:10px;color:#9ca3af;max-width:220px;white-space:normal">${escHtml(r.desc)}</div></td>
               <td style="font-weight:700">${fmt(r.qtyLatest)}</td>
               <td>${r.ourSku!=null ? fmt(r.sellInQtyLatest) : '<span class="ra-unmapped">unmapped SKU</span>'}</td>
+              <td style="${monthNetQty!=null && monthNetQty<0?'color:#dc2626;font-weight:700':''}">${monthNetQty!=null ? (monthNetQty>=0?'+':'')+fmt(monthNetQty) : '—'}</td>
               <td style="${r.estQtyRemaining!=null && r.estQtyRemaining<0?'color:#dc2626;font-weight:700':''}">${r.estQtyRemaining!=null ? fmt(r.estQtyRemaining) : '—'}</td>
-            </tr>`).join('') : '<tr><td colspan="4" class="empty">No SKU breakdown for this period</td></tr>'}
+            </tr>`;
+            }).join('') : '<tr><td colspan="5" class="empty">No SKU breakdown for this period</td></tr>'}
           </tbody>
         </table>
       </div>
