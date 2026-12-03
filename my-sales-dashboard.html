@@ -97,6 +97,7 @@
   .report-card .r-status { font-size: 11px; color: #9ca3af; }
   .report-card .r-status.has { color: #166534; font-weight: 600; }
   .report-card .r-status.overdue { color: #dc2626; font-weight: 600; }
+  .report-card .r-anomaly { margin-top:6px; font-size:10px; font-weight:700; color:#991b1b; background:#fef2f2; border:1px solid #fecaca; border-radius:6px; padding:3px 6px; }
 
   /* Full-page feel (not a dialog/sheet) — covers the whole viewport like a separate screen */
   .report-modal { display:none; position:fixed; inset:0; background:#fafafa; z-index:100; flex-direction:column; }
@@ -769,6 +770,18 @@
     const byCust = {};
     (data||[]).forEach(r => { (byCust[r.customer_name] = byCust[r.customer_name]||[]).push(r); });
     selloutHistoryCache = byCust;
+
+    // Pull every parsed line for every customer in one go, so card badges can flag anomalies
+    const allReportIds = (data||[]).map(r=>r.id);
+    selloutLinesCache = {};
+    if (allReportIds.length) {
+      const { data: allLines } = await supa.from('sellout_report_lines').select('*').in('report_id', allReportIds);
+      (allLines||[]).forEach(l=>{
+        const rep = (data||[]).find(r=>r.id===l.report_id);
+        if (rep) (selloutLinesCache[rep.customer_name] = selloutLinesCache[rep.customer_name]||[]).push(l);
+      });
+    }
+
     document.getElementById('sellout-cards').innerHTML = list.map(cust => {
       const rows = byCust[cust]||[];
       const latest = rows[0];
@@ -779,9 +792,13 @@
         statusClass = monthsAgo>=2 ? 'overdue' : 'has';
         statusHtml = (monthsAgo>=2?'⚠️ ':'✅ ')+selloutMonthLabel(latest.period_year,latest.period_month);
       }
+      const a = computeSelloutAnalysis(cust);
+      const anomalyHtml = (a && a.estRemaining<0)
+        ? `<div class="r-anomaly">⚠️ Sold out more than shipped (${fmtRM(Math.abs(a.estRemaining))})</div>` : '';
       return `<button class="report-card" onclick="openReportModal('${cust.replace(/'/g,"\\'")}')">
         <div class="r-name">${escHtml(cust)}</div>
         <div class="r-status ${statusClass}">${statusHtml}</div>
+        ${anomalyHtml}
       </button>`;
     }).join('');
   }
@@ -798,9 +815,7 @@
     document.getElementById('reportUploadMonth').value = String(thisM===1?12:thisM-1); // default: last month's report
     if ((thisM===1)) yearSel.value = String(thisY-1);
     renderReportHistory();
-    document.getElementById('reportAnalysisBox').innerHTML = '<div class="report-analysis-empty">Loading analysis…</div>';
     document.getElementById('reportModal').classList.add('show');
-    await loadSelloutLines(cust);
     renderReportAnalysis(cust);
   }
   function closeReportModal(){ document.getElementById('reportModal').classList.remove('show'); selloutActiveCustomer=null; }
@@ -914,7 +929,6 @@
       msg.textContent = parsedCount ? `✅ Uploaded + auto-read ${parsedCount} line items` : '✅ Uploaded!';
       fileInput.value=''; document.getElementById('reportUploadNote').value='';
       await renderSelloutCards();
-      await loadSelloutLines(selloutActiveCustomer);
       renderReportHistory();
       renderReportAnalysis(selloutActiveCustomer);
     } catch(e) {
@@ -925,23 +939,12 @@
     }
   }
 
-  async function loadSelloutLines(cust){
-    const reports = selloutHistoryCache[cust] || [];
-    if (!reports.length) { selloutLinesCache[cust] = []; return; }
-    const { data } = await supa.from('sellout_report_lines').select('*').in('report_id', reports.map(r=>r.id));
-    selloutLinesCache[cust] = data || [];
-  }
-
-  function renderReportAnalysis(cust){
-    const box = document.getElementById('reportAnalysisBox');
+  // Core sell-in vs sell-out math, shared by the card anomaly badge and the full analysis panel.
+  // Returns null when there's nothing parsed yet for this customer.
+  function computeSelloutAnalysis(cust){
     const reports = selloutHistoryCache[cust] || [];
     const lines = selloutLinesCache[cust] || [];
-    if (!reports.length || !lines.length) {
-      box.innerHTML = reports.length
-        ? '<div class="report-analysis-empty">No auto-read line items for this customer yet (file may be a PDF/image, or an unrecognised format).</div>'
-        : '';
-      return;
-    }
+    if (!reports.length || !lines.length) return null;
     const reportPeriod = {}; reports.forEach(r=>{ reportPeriod[r.id] = r.period_year*12+r.period_month; });
     const lineAmt = l => (l.cancelled ? 0 : (l.doc_type==='CN' ? -1 : 1) * (l.subtotal||0));
 
@@ -989,6 +992,21 @@
       }
       return { code, desc:d.desc, qtyLatest:d.qtyLatest, sellInQtyLatest, estQtyRemaining, ourSku };
     });
+
+    return { latestY, latestM, sellOutLatest, sellOutPrev, momPct, sellInLatest, sellInSinceTracking, sellOutAllTime, estRemaining, shopRank, skuRows, minP };
+  }
+
+  function renderReportAnalysis(cust){
+    const box = document.getElementById('reportAnalysisBox');
+    const reports = selloutHistoryCache[cust] || [];
+    const a = computeSelloutAnalysis(cust);
+    if (!a) {
+      box.innerHTML = reports.length
+        ? '<div class="report-analysis-empty">No auto-read line items for this customer yet (file may be a PDF/image, or an unrecognised format).</div>'
+        : '';
+      return;
+    }
+    const { latestY, latestM, momPct, sellOutLatest, sellInLatest, estRemaining, minP, shopRank, skuRows } = a;
 
     box.innerHTML = `
       <div class="report-analysis-stats">

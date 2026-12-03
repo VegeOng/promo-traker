@@ -9,6 +9,21 @@ const TELEGRAM_CHAT_ID = process.env.TELEGRAM_CHAT_ID;
 const TELEGRAM_CHAT_ID_2 = process.env.TELEGRAM_CHAT_ID_2;
 const ANTHROPIC_KEY = process.env.ANTHROPIC_API_KEY;
 
+// Keep these two in sync with my-sales-dashboard.html — same mappings, used to flag
+// "sold out more than shipped" on distributors' sell-out reports (sellout_reports / sellout_report_lines).
+const CUSTOMER_COMPANY_ALIASES = {
+  'SOON HENG': 'SYARIKAT SOON HENG SDN BHD',
+  'KIM GUAN HAP KEE': 'KIM GUAN HAP KEE SDN. BHD.',
+  'SOON HSING': 'SOON HSING TRADING SDN BHD',
+  'HM TRACK DEAL': 'HM TRACK DEAL SDN BHD',
+};
+const ITEM_CODE_TO_SKU = {
+  'MV00001': 'KPM', 'MV00002': 'CLM',
+  'MV00009': 'SPM - BBQ', 'MV00010': 'SPM - MALA',
+  'MV00011': 'BBQ (BAG)', 'MV00012': 'MALA (BAG)',
+  'MV00015': 'KPM', 'MV00016': 'CLM',
+};
+
 module.exports = async function handler(req, res) {
   // 安全验证：只接受 Vercel Cron 或带正确 secret 的请求
   const authHeader = req.headers.authorization;
@@ -95,24 +110,63 @@ async function fetchAllData() {
     } catch { return []; }
   }
 
-  const [allOrders, visits, reports, tasks, calendarEvents, promotions] = await Promise.all([
+  const [allOrders, visits, reports, tasks, calendarEvents, promotions, selloutReports, selloutLines] = await Promise.all([
     fetchSheets(),
     query('visit_records', `visit_date=gte.${yesterday}&visit_date=lte.${today}&limit=100`),
     query('daily_reports', `date=gte.${yesterday}&limit=20`),
     query('tasks', `limit=50`),
     fetchCalendar(),
     query('promotions', `date=gte.${today}&order=date.asc&limit=50`),
+    query('sellout_reports', `limit=500`),
+    query('sellout_report_lines', `limit=5000`),
   ]);
 
   const thisMonthOrders = allOrders.filter(r => parseInt(r['YEAR']) === year && parseInt(r['MONTH']) === month);
   const totalSalesThisMonth = thisMonthOrders.reduce((s, r) => s + (parseFloat(r['TOTAL (RM)']) || 0), 0);
 
-  return { allOrders, thisMonthOrders, totalSalesThisMonth, visits, reports, tasks, calendarEvents, promotions, today, yesterday, year, month };
+  return { allOrders, thisMonthOrders, totalSalesThisMonth, visits, reports, tasks, calendarEvents, promotions, selloutReports, selloutLines, today, yesterday, year, month };
+}
+
+// Mirrors computeSelloutAnalysis() in my-sales-dashboard.html: flags distributors who have
+// sold out (to their own downstream shops) more units than we've recorded shipping them.
+function findSelloutAnomalies(allOrders, selloutReports, selloutLines) {
+  const byGroup = {}; // "SALES_PERSON||CUSTOMER" -> reports[]
+  selloutReports.forEach(r => { const k = `${r.sales_person}||${r.customer_name}`; (byGroup[k] = byGroup[k]||[]).push(r); });
+  const linesByReport = {};
+  selloutLines.forEach(l => { (linesByReport[l.report_id] = linesByReport[l.report_id]||[]).push(l); });
+
+  const lineAmt = l => (l.cancelled ? 0 : (l.doc_type === 'CN' ? -1 : 1) * (parseFloat(l.subtotal)||0));
+  const anomalies = [];
+
+  Object.entries(byGroup).forEach(([key, reports]) => {
+    const [salesPerson, customerName] = key.split('||');
+    const lines = reports.flatMap(r => linesByReport[r.id] || []);
+    if (!lines.length) return;
+
+    const minP = Math.min(...reports.map(r => r.period_year*12 + r.period_month));
+    const company = CUSTOMER_COMPANY_ALIASES[customerName];
+    const companyRows = company ? allOrders.filter(r => (r['COMPANY']||'').trim().toUpperCase() === company.toUpperCase()) : [];
+    const sellInSinceTracking = companyRows
+      .filter(r => (parseInt(r['YEAR'])*12 + parseInt(r['MONTH'])) >= minP)
+      .reduce((s,r) => s + (parseFloat(r['TOTAL (RM)'])||0), 0);
+    const sellOutAllTime = lines.reduce((s,l) => s + lineAmt(l), 0);
+    const estRemaining = sellInSinceTracking - sellOutAllTime;
+
+    if (estRemaining < 0) {
+      const sinceLabel = `${Math.floor(minP/12)}-${String(minP%12||12).padStart(2,'0')}`;
+      anomalies.push(`- ${customerName}（${salesPerson}，追踪自 ${sinceLabel}）：sell-out 比我方 sell-in 多出 RM ${Math.abs(estRemaining).toFixed(0)}，可能有未入账的进货渠道，需跟进`);
+    }
+  });
+
+  return anomalies;
 }
 
 // ── 生成简报 ──
 async function generateBrief(data) {
-  const { thisMonthOrders, totalSalesThisMonth, visits, reports, tasks, calendarEvents, promotions, today, year, month } = data;
+  const { allOrders, thisMonthOrders, totalSalesThisMonth, visits, reports, tasks, calendarEvents, promotions, selloutReports, selloutLines, today, year, month } = data;
+
+  // Sale out 库存异常（distributor 卖给下游的量 > 我方记录出货的量）
+  const selloutAnomalies = findSelloutAnomalies(allOrders, selloutReports || [], selloutLines || []);
 
   // 各销售员本月业绩
   const targets = { VEGE: 250000, CAROL: 100000, RAYMOND: 50000 };
@@ -183,6 +237,9 @@ ${visitSummary}
 逾期任务（${overdue.length} 个）：
 ${overdue.slice(0,5).map(t=>`- ${t.description}（${t.assigned_to}）截止 ${t.due_date}`).join('\n') || '无逾期任务 ✅'}
 
+📦 Sale Out 库存异常（距离经销商 sell-out 给下游的量 > 我方记录出货给他的量）：
+${selloutAnomalies.length ? selloutAnomalies.join('\n') : '暂无异常'}
+
 📅 未来3天行程：
 ${calSummary}
 
@@ -205,7 +262,7 @@ ${promoSummary}
 2. 👣 昨日地面执行（拜访情况）
 3. 📅 今天及未来3天重要行程
 4. 🎯 近期促销日历（未来30天即将开始的促销活动，按日期列出，没有就说"近期无新促销"）
-5. ⚠️ 需要关注的事（逾期任务/未提交报告）
+5. ⚠️ 需要关注的事（逾期任务/未提交报告/Sale Out 库存异常——只有"暂无异常"以外的情况才提，没有异常就不要提这件事）
 6. ✅ 今天 HQ 必做 3 件事`;
 
   const r = await fetch('https://api.anthropic.com/v1/messages', {
