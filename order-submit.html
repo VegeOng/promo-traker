@@ -774,6 +774,7 @@ async function submitBulkOrders() {
   }
 
   showAlert('bulkSuccess', `✅ 已提交 ${okCount} / ${validRows.length} 家门店的订单。`);
+  window.scrollTo(0, 0);
   bulkRows = []; for (let i=0;i<8;i++) bulkRows.push({ outlet:'', po_number:'', qty:{} });
   bulkFiles = []; renderBulkFileList(); renderBulkTable();
   btn.disabled = false; btn.innerHTML = '📤 提交全部门店订单';
@@ -838,6 +839,7 @@ async function submitOrder() {
     cancelEdit();
     resetForm();
     loadMyOrders();
+    window.scrollTo(0, 0);
   } catch(e) {
     showAlert('submitError', '提交失败: ' + e.message);
   }
@@ -992,7 +994,7 @@ function startEdit(orderId) {
       recalcTotal();
     });
   document.querySelectorAll('.tab-btn')[0].click();
-  window.scrollTo({top:0, behavior:'smooth'});
+  window.scrollTo(0, 0);
 }
 
 function toggleOrderBody(el) { el.querySelector('.order-body').classList.toggle('open'); }
