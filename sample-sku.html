@@ -149,6 +149,10 @@ input:focus{border-color:var(--green);background:white;box-shadow:0 0 0 3px rgba
           <label style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--t3);display:block;margin-bottom:4px">Barcode (for POS scan)</label>
           <input type="text" id="newBarcode" placeholder="e.g. 9555123456789">
         </div>
+        <div style="grid-column:1/-1">
+          <label style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--t3);display:block;margin-bottom:4px">正式品名/口味 (Description — AI 读 PO 配对用)</label>
+          <input type="text" id="newDescription" placeholder="e.g. Mama Vege Soy Protein Meat Spicy 22g">
+        </div>
       </div>
       <button class="btn-add" style="width:100%" onclick="addSku()">＋ Add SKU</button>
     </div>
@@ -186,7 +190,7 @@ async function loadSkus() {
     const data = await res.json();
     if (!data.length) { list.innerHTML = '<div class="empty">No SKUs yet. Add your first one above.</div>'; return; }
     list.innerHTML = `<div class="sku-list">${data.map(d => `
-      <div class="sku-item" id="sku-row-${d.id}">
+      <div class="sku-item" id="sku-row-${d.id}" style="flex-wrap:wrap;">
         <input class="sku-cost-input" type="number" min="0" step="1" value="${d.sort_order||0}" id="order-${d.id}" title="Sort order" style="width:48px;text-align:center;color:var(--t3)">
         <span class="sku-name">${escH(d.sku_name)}</span>
         <div class="sku-cost-wrap">
@@ -203,6 +207,10 @@ async function loadSkus() {
         </div>
         <button class="sku-save" onclick="saveCost(${d.id})">Save</button>
         <button class="sku-del" onclick="deleteSku(${d.id}, '${escH(d.sku_name)}')">Remove</button>
+        <div class="sku-cost-wrap" style="flex:1 1 100%;min-width:220px;">
+          <span class="sku-cost-label">正式品名</span>
+          <input class="sku-cost-input" type="text" value="${escH(d.description||'')}" id="desc-${d.id}" onkeydown="if(event.key==='Enter')saveCost(${d.id})" title="正式品名/口味，给 AI 读 PO 配对用" style="width:100%;text-align:left;color:var(--t1);font-weight:500;" placeholder="e.g. Mama Vege Soy Protein Meat Spicy 22g">
+        </div>
       </div>`).join('')}</div>`;
   } catch(e) {
     list.innerHTML = '<div class="empty">Failed to load SKUs.</div>';
@@ -214,10 +222,11 @@ async function saveCost(id) {
   const order = parseInt(document.getElementById('order-' + id).value) || 0;
   const upc = parseInt(document.getElementById('upc-' + id).value) || 0;
   const barcode = document.getElementById('barcode-' + id).value.trim() || null;
+  const description = document.getElementById('desc-' + id).value.trim() || null;
   try {
     const res = await fetch(SUPABASE_URL + '/rest/v1/sample_skus?id=eq.' + id, {
       method: 'PATCH', headers: { ...H, 'Prefer': 'return=minimal' },
-      body: JSON.stringify({ cost_price: cost, sort_order: order, units_per_carton: upc, barcode })
+      body: JSON.stringify({ cost_price: cost, sort_order: order, units_per_carton: upc, barcode, description })
     });
     if (!res.ok) throw new Error(await res.text());
     showMsg('success', '✅ Saved.');
@@ -235,18 +244,20 @@ async function addSku() {
   const upc  = parseInt(document.getElementById('newUpc').value);
   const order = parseInt(document.getElementById('newOrder').value);
   const barcode = document.getElementById('newBarcode').value.trim();
+  const description = document.getElementById('newDescription').value.trim();
   if (!isNaN(cost)) payload.cost_price = cost;
   if (!isNaN(sell)) payload.sell_price = sell;
   if (!isNaN(upc))  payload.units_per_carton = upc;
   if (!isNaN(order)) payload.sort_order = order;
   if (barcode) payload.barcode = barcode;
+  if (description) payload.description = description;
   try {
     const res = await fetch(SUPABASE_URL + '/rest/v1/sample_skus', {
       method: 'POST', headers: { ...H, 'Prefer': 'return=minimal' },
       body: JSON.stringify(payload)
     });
     if (!res.ok) throw new Error(await res.text());
-    ['newSku','newCost','newSell','newUpc','newOrder','newBarcode'].forEach(id => document.getElementById(id).value = '');
+    ['newSku','newCost','newSell','newUpc','newOrder','newBarcode','newDescription'].forEach(id => document.getElementById(id).value = '');
     showMsg('success', `✅ SKU "${val}" added.`);
     await loadSkus();
   } catch(e) {

@@ -23,7 +23,11 @@ module.exports = async function handler(req, res) {
     return res.status(500).json({ error: 'ANTHROPIC_API_KEY not configured' });
   }
 
-  const skuListText = (knownSkus || []).map(s => s.sku_name).join(', ');
+  // 内部代码本身大多看不出产品/口味（比如 MALA、SHCR），所以尽量用管理员填的"正式品名/口味"
+  // 来匹配客户 PO 上自己的描述文字；没有正式品名的代码就只能靠代码本身硬猜。
+  const skuListText = (knownSkus || [])
+    .map(s => s.description ? `${s.sku_name} = ${s.description}` : s.sku_name)
+    .join(' | ');
 
   const schemaText = mode === 'single'
     ? `{
@@ -65,7 +69,8 @@ JSON 格式如下：
 ${schemaText}
 
 注意：
-- "matched_sku" 只能从这个内部 SKU 代码清单里选，一个字都不能改：[${skuListText}]。PO 上客户自己的品名/代码通常跟这个清单长得不一样，你要凭品名/包装描述去猜最接近的一个；如果这一行看起来不是我们的产品、或者你没有把握，matched_sku 填 null，但 raw_label 一定要照抄 PO 上写的文字，不要自己编，也不能省略不写。
+- "matched_sku" 只能从这个清单里选一个代码（等号左边那个，一个字都不能改），清单格式是「代码 = 正式品名/口味」（没有正式品名的只有代码）：[${skuListText}]。
+  客户 PO 上写的品名/描述几乎不会跟我们的内部代码长得像，你要拿 PO 上那一行的品名/口味/规格去跟上面「= 」后面的正式品名做语义比对（哪怕用词不完全一样，比如 PO 写 "Spicy" 而我们写的是其他形容"辣"的词，只要是同一个口味/产品就算对上），選最接近的那一个代码；完全看不出是哪个、或者清单里没有对应产品，matched_sku 才填 null。raw_label 一定要照抄 PO 上写的文字，不要自己编，也不能省略不写。
 - raw_label 绝对不能是空字符串。就算这一行的品名/代码你完全看不清楚，也要填类似 "(第X行，无法辨认品名)" 这样的文字，让人知道这里有一行需要自己手动确认，不能留空白。
 - qty 填 PO 上的订购数量（数字），看不清楚就填 0，但这一行本身还是要列出来。
 - po_date 一定要转成 YYYY-MM-DD 格式。
