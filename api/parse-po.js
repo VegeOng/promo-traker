@@ -40,7 +40,9 @@ module.exports = async function handler(req, res) {
     { "raw_label": string,          // PO 上印的原始品名/代码，照抄
       "ean": string or null,        // 这一行自己的条码/EAN Code/barcode 数字，PO 上有印就照抄，没有就 null
       "matched_sku": string or null, // 从下面「内部 SKU 代码」清单里选最接近的一个代码；如果完全不确定就填 null
-      "qty": number }
+      "qty": number,
+      "unit_price": number or null } // PO 上这一行自己写的单价 (Unit Cost / Unit Price)，照抄数字，PO 没写就 null —
+                                      // 绝对不能用你自己猜的价格，也不能拿其他产品的价格顶替
   ]
 }`
     : `{
@@ -50,7 +52,7 @@ module.exports = async function handler(req, res) {
     { "outlet": string,             // 这一家门店的名称或门店代码，照抄 PO 上写的
       "po_number": string or null,  // 如果每家门店有各自的 PO 编号就填，没有就 null
       "items": [
-        { "raw_label": string, "ean": string or null, "matched_sku": string or null, "qty": number }
+        { "raw_label": string, "ean": string or null, "matched_sku": string or null, "qty": number, "unit_price": number or null }
       ]
     }
   ]
@@ -75,6 +77,7 @@ ${schemaText}
   客户 PO 上写的品名/描述几乎不会跟我们的内部代码长得像，你要拿 PO 上那一行的品名/口味/规格去跟上面「= 」后面的正式品名做语义比对（哪怕用词不完全一样，比如 PO 写 "Spicy" 而我们写的是其他形容"辣"的词，只要是同一个口味/产品就算对上），選最接近的那一个代码；完全看不出是哪个、或者清单里没有对应产品，matched_sku 才填 null。raw_label 一定要照抄 PO 上写的文字，不要自己编，也不能省略不写。
 - raw_label 绝对不能是空字符串。就算这一行的品名/代码你完全看不清楚，也要填类似 "(第X行，无法辨认品名)" 这样的文字，让人知道这里有一行需要自己手动确认，不能留空白。
 - qty 填 PO 上的订购数量（数字），看不清楚就填 0，但这一行本身还是要列出来。
+- unit_price 一定要照抄 PO 上这一行自己写的单价（通常叫 Unit Cost / Unit Price），这是客户这次下单的实际价格，每张 PO、每个客户都可能不一样；绝对不可以自己猜一个价格、套用其他产品的价格、或者填我们自己内部的标准售价，PO 上没有写单价就填 null，不要编。
 - po_date 一定要转成 YYYY-MM-DD 格式。
 - ${mode === 'bulk' ? '这张 PO 如果涵盖多家门店，每家门店拆成 rows 里的一条，门店数量必须跟原件一致，一家都不能漏；如果只有一家门店，rows 里就只有一条。' : '这张 PO 只对应一家门店，但门店底下的每一行商品都要列出来，一行都不能漏。'}`;
 

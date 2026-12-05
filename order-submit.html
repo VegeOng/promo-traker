@@ -583,7 +583,7 @@ function applyParsedSingle(data) {
   if (data.type) document.getElementById('f_type').value = data.type;
   if (Array.isArray(data.items) && data.items.length) {
     document.getElementById('itemRows').innerHTML = '';
-    data.items.forEach(it => addItemRow(it.matched_sku || it.raw_label || '⚠️ 请手动选择 SKU', it.qty || '', null));
+    data.items.forEach(it => addItemRow(it.matched_sku || it.raw_label || '⚠️ 请手动选择 SKU', it.qty || '', it.unit_price ?? null));
     recalcTotal();
   }
 }
