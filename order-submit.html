@@ -278,6 +278,7 @@ textarea{resize:vertical;min-height:70px;}
     </div>
 
     <button class="btn-primary" id="submitBtn" onclick="submitOrder()">📤 提交订单</button>
+    <div class="alert alert-success" id="submitSuccessBottom" style="margin-top:12px;"></div>
   </div>
 
   <!-- ══ TAB 2: BULK SUBMIT (MULTI-OUTLET) ══ -->
@@ -336,6 +337,7 @@ textarea{resize:vertical;min-height:70px;}
     </div>
 
     <button class="btn-primary" id="bulkSubmitBtn" onclick="submitBulkOrders()">📤 提交全部门店订单</button>
+    <div class="alert alert-success" id="bulkSuccessBottom" style="margin-top:12px;"></div>
   </div>
 
   <!-- ══ TAB 3: MY ORDERS ══ -->
@@ -773,8 +775,7 @@ async function submitBulkOrders() {
     btn.textContent = `提交中… (${okCount}/${validRows.length})`;
   }
 
-  showAlert('bulkSuccess', `✅ 已提交 ${okCount} / ${validRows.length} 家门店的订单。`);
-  window.scrollTo(0, 0);
+  showAlert('bulkSuccessBottom', `✅ 已提交 ${okCount} / ${validRows.length} 家门店的订单。`);
   bulkRows = []; for (let i=0;i<8;i++) bulkRows.push({ outlet:'', po_number:'', qty:{} });
   bulkFiles = []; renderBulkFileList(); renderBulkTable();
   btn.disabled = false; btn.innerHTML = '📤 提交全部门店订单';
@@ -835,11 +836,10 @@ async function submitOrder() {
 
     await uploadFilesForOrder(orderId);
 
-    showAlert('submitSuccess', `✅ 订单 ORD-${String(orderId).padStart(5,'0')} 已${editingOrderId?'重新':''}提交！`);
+    showAlert('submitSuccessBottom', `✅ 订单 ORD-${String(orderId).padStart(5,'0')} 已${editingOrderId?'重新':''}提交！`);
     cancelEdit();
     resetForm();
     loadMyOrders();
-    window.scrollTo(0, 0);
   } catch(e) {
     showAlert('submitError', '提交失败: ' + e.message);
   }
