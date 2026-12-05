@@ -457,7 +457,10 @@ function addItemRow(skuVal, qtyVal, priceVal) {
 }
 
 function handleSkuChange(sel, forceVal) {
-  if (sel.value === '__other__') {
+  // forceVal is only passed when addItemRow couldn't find a matching <option> for a
+  // pre-filled value (e.g. AI-extracted SKU with no match) — always convert to a free-text
+  // input in that case, not just when the user themselves picked "其他…".
+  if (sel.value === '__other__' || forceVal !== undefined) {
     const input = document.createElement('input');
     input.type = 'text'; input.className = 'it-sku'; input.placeholder = '输入 SKU 名称';
     if (forceVal) input.value = forceVal;
@@ -580,7 +583,7 @@ function applyParsedSingle(data) {
   if (data.type) document.getElementById('f_type').value = data.type;
   if (Array.isArray(data.items) && data.items.length) {
     document.getElementById('itemRows').innerHTML = '';
-    data.items.forEach(it => addItemRow(it.matched_sku || it.raw_label, it.qty || '', null));
+    data.items.forEach(it => addItemRow(it.matched_sku || it.raw_label || '⚠️ 请手动选择 SKU', it.qty || '', null));
     recalcTotal();
   }
 }
@@ -609,13 +612,17 @@ function applyParsedBulk(data) {
   if (data.po_date) document.getElementById('bulk_po_date').value = data.po_date;
   if (!Array.isArray(data.rows) || !data.rows.length) return;
 
+  let unknownCount = 0;
+  const skuKeyFor = it => it.matched_sku || it.raw_label || ('⚠️ 未识别商品' + (++unknownCount));
+
   const allSkus = new Set(bulkSkus);
-  data.rows.forEach(r => (r.items||[]).forEach(it => allSkus.add(it.matched_sku || it.raw_label)));
+  data.rows.forEach(r => (r.items||[]).forEach(it => allSkus.add(skuKeyFor(it))));
   bulkSkus = Array.from(allSkus);
 
+  unknownCount = 0;
   bulkRows = data.rows.map(r => {
     const qty = {};
-    (r.items||[]).forEach(it => { qty[it.matched_sku || it.raw_label] = it.qty || 0; });
+    (r.items||[]).forEach(it => { qty[skuKeyFor(it)] = it.qty || 0; });
     return { outlet: r.outlet || '', po_number: r.po_number || '', qty };
   });
   for (let i=0;i<3;i++) bulkRows.push({ outlet:'', po_number:'', qty:{} });
