@@ -77,6 +77,7 @@
   .data-table .last-date { font-size: 12px; color: #6b7280; }
   .sku-clk { cursor:pointer; }
   .sku-clk:hover td { background:#f0fdf4; }
+  tr[id^="cg-toggle-"]:hover td { background:#f0fdf4; }
   .sku-modal { display:none; position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:100; align-items:flex-end; justify-content:center; }
   .sku-modal.show { display:flex; }
   .sku-modal-box { background:white; width:100%; max-width:560px; max-height:82vh; border-radius:16px 16px 0 0; display:flex; flex-direction:column; overflow:hidden; }
@@ -415,6 +416,31 @@
   function fmt(n) { return Number(n||0).toLocaleString('en-MY', { maximumFractionDigits: 0 }); }
   function fmtRM(n) { return 'RM ' + fmt(n); }
   function escHtml(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+  // ── Collapsible long lists — show a preview, toggle the rest ──
+  // cgAttr: put on each item past `previewCount`; cgToggleRow/cgToggleChip: the "show more" control.
+  const CG_PREVIEW = 8;
+  function cgAttr(i, group) { return i>=CG_PREVIEW ? ` data-cg="${group}" style="display:none"` : ''; }
+  function cgToggleRow(group, total, colspan) {
+    if (total<=CG_PREVIEW) return '';
+    return `<tr id="cg-toggle-${group}" onclick="cgToggle('${group}')" style="cursor:pointer"><td colspan="${colspan}" style="text-align:center;color:#166534;font-weight:700;font-size:12px;padding:8px">▾ Show ${total-CG_PREVIEW} more</td></tr>`;
+  }
+  function cgToggleChip(group, total) {
+    if (total<=CG_PREVIEW) return '';
+    return `<span id="cg-toggle-${group}" class="chip" style="cursor:pointer;background:#f0fdf4;border:1px solid #166534;color:#166534;font-weight:700" onclick="cgToggle('${group}')">▾ Show ${total-CG_PREVIEW} more</span>`;
+  }
+  function cgToggle(group) {
+    const rows = document.querySelectorAll(`[data-cg="${group}"]`);
+    if (!rows.length) return;
+    const willShow = rows[0].style.display==='none';
+    rows.forEach(r=>r.style.display = willShow ? '' : 'none');
+    const toggle = document.getElementById('cg-toggle-'+group);
+    if (toggle) {
+      const label = willShow ? '▴ Show less' : `▾ Show ${rows.length} more`;
+      const td = toggle.querySelector('td');
+      if (td) td.textContent = label; else toggle.textContent = label;
+    }
+  }
   function getTotalField(r) { for (const k of Object.keys(r)) { const c=k.replace(/[^A-Za-z]/g,'').toUpperCase(); if(c==='TOTALRM') return parseFloat(r[k])||0; } return 0; }
 
   const now = new Date();
@@ -544,13 +570,14 @@
         <span class="period-title">${escHtml(comp)} — ${orderedCount}/${r.universeSize} outlets ordered in ${label}</span>
         ${r.missing.length ? `<span style="font-size:12px;color:#dc2626;font-weight:700">${r.missing.length} missing</span>` : ''}
       </div>`;
+      const group = 'og-' + comp.replace(/[^A-Za-z0-9]+/g,'');
       const body = r.missing.length
         ? `<table class="data-table"><thead><tr><th>Outlet</th><th>Months Missing</th><th>Last Order</th></tr></thead><tbody>${
-            r.missing.map(m=>{
+            r.missing.map((m,i)=>{
               const color = m.streak>=3 ? '#dc2626' : m.streak>=2 ? '#d97706' : '#6b7280';
               const lastStr = m.lastY!=null ? `${mNames[m.lastM-1]} ${m.lastY}` : '—';
-              return `<tr><td><strong>${escHtml(m.outlet)}</strong></td><td style="font-weight:700;color:${color}">${m.streak} mo</td><td class="last-date">${lastStr}</td></tr>`;
-            }).join('')
+              return `<tr${cgAttr(i,group)}><td><strong>${escHtml(m.outlet)}</strong></td><td style="font-weight:700;color:${color}">${m.streak} mo</td><td class="last-date">${lastStr}</td></tr>`;
+            }).join('') + cgToggleRow(group, r.missing.length, 3)
           }</tbody></table>`
         : `<div style="padding:14px;color:#166534;font-weight:600;font-size:13px">✅ All outlets ordered this period</div>`;
       return `<div class="table-card">${head}${body}</div>`;
@@ -601,7 +628,7 @@
 
     // Churn
     document.getElementById('s-churn-box').innerHTML = churnList.length
-      ? `<div class="alert-box warn"><div class="a-title">⚠️ ${churnList.length} Customer${churnList.length>1?'s':''} not reordered (vs ${prevLabel})</div><div style="margin-top:6px">${churnList.map(c=>`<span class="chip chip-warn">${escHtml(c)}</span>`).join('')}</div></div>`
+      ? `<div class="alert-box warn"><div class="a-title">⚠️ ${churnList.length} Customer${churnList.length>1?'s':''} not reordered (vs ${prevLabel})</div><div style="margin-top:6px">${churnList.map((c,i)=>`<span class="chip chip-warn"${cgAttr(i,'churn')}>${escHtml(c)}</span>`).join('')}${cgToggleChip('churn',churnList.length)}</div></div>`
       : '<div class="alert-box ok"><div class="a-title">✅ All previous customers still active</div></div>';
 
     // Chart — always show full year of selY as monthly bars
@@ -654,13 +681,13 @@
           const daysAgo = lastD ? Math.floor((now - new Date(lastD)) / 86400000) : null;
           const statusText = reordered ? '✅ Reordered' : (daysAgo ? `⚠️ ${daysAgo} days` : '⚠️ Not yet');
           const statusColor = reordered ? '#166534' : (daysAgo > 30 ? '#dc2626' : '#d97706');
-          return `<tr>
+          return `<tr${cgAttr(i,'lastmonth')}>
             <td class="rank">${i+1}</td>
             <td><strong>${escHtml(cust)}</strong></td>
             <td class="amount">${fmtRM(amt)}</td>
             <td style="font-size:12px;font-weight:700;color:${statusColor}">${statusText}</td>
           </tr>`;
-        }).join('')
+        }).join('') + cgToggleRow('lastmonth', prevMonthCusts.length, 4)
       : '<tr><td colspan="4" class="empty">No orders last month</td></tr>';
 
     // ── Section: Wider follow-up (2–3 months silent, excluding last month) ──
@@ -684,7 +711,7 @@
     const urgencyLabel=d=>`${d<=45?'🟠':d<=90?'🔴':'⚪'} ${d} days`;
     document.getElementById('s-inactive-count').textContent=inactiveList.length?`${inactiveList.length} customer${inactiveList.length>1?'s':''} to follow up`:'';
     document.querySelector('#s-inactive-customers tbody').innerHTML=inactiveList.length
-      ?inactiveList.map((c,i)=>`<tr><td class="rank">${i+1}</td><td><strong>${escHtml(c.name)}</strong></td><td class="last-date">${c.lastDateStr}</td><td style="font-size:12px;font-weight:600;color:${urgencyColor(c.daysAgo)}">${urgencyLabel(c.daysAgo)}</td></tr>`).join('')
+      ?inactiveList.map((c,i)=>`<tr${cgAttr(i,'inactive')}><td class="rank">${i+1}</td><td><strong>${escHtml(c.name)}</strong></td><td class="last-date">${c.lastDateStr}</td><td style="font-size:12px;font-weight:600;color:${urgencyColor(c.daysAgo)}">${urgencyLabel(c.daysAgo)}</td></tr>`).join('') + cgToggleRow('inactive', inactiveList.length, 4)
       :'<tr><td colspan="4" class="empty">No older silent customers — great coverage!</td></tr>';
 
     // Tables follow main period
