@@ -955,6 +955,10 @@ function renderOrderItem(o, { items, msgs, files }) {
 async function deleteMyOrder(orderId, ref) {
   if (!confirm(`确定要删除订单 ${ref} 吗？删除后无法恢复。`)) return;
   try {
+    const { data: files } = await supa.storage.from('order-attachments').list(String(orderId));
+    if (files && files.length) {
+      await supa.storage.from('order-attachments').remove(files.map(f => `${orderId}/${f.name}`));
+    }
     await fetch(SUPABASE_URL + '/rest/v1/orders?id=eq.' + orderId, { method: 'DELETE', headers: H });
     loadMyOrders();
   } catch(e) {
