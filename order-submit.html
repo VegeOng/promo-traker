@@ -251,16 +251,6 @@ textarea{resize:vertical;min-height:70px;}
     </div>
 
     <div class="card">
-      <div class="card-title">订单明细 SKU</div>
-      <div class="item-header">
-        <span>SKU</span><span>数量</span><span>单价 (选填)</span><span>小计</span><span></span>
-      </div>
-      <div id="itemRows"></div>
-      <button class="add-row-btn" onclick="addItemRow()">＋ 加一行 SKU</button>
-      <div class="order-total" id="orderTotalDisplay"></div>
-    </div>
-
-    <div class="card">
       <div class="card-title">附件 (图片 / PDF)</div>
       <div class="file-drop" onclick="document.getElementById('f_files').click()">
         <input type="file" id="f_files" multiple accept="image/*,.pdf" onchange="handleFilesPicked(this)">
@@ -268,6 +258,16 @@ textarea{resize:vertical;min-height:70px;}
       </div>
       <div class="file-list" id="fileList"></div>
       <button class="btn-outline" id="parsePoBtnSingle" onclick="parsePOSingle()" style="margin-top:10px;width:100%;">🤖 AI 读取 PO 并自动填表</button>
+    </div>
+
+    <div class="card">
+      <div class="card-title">订单明细 SKU</div>
+      <div class="item-header">
+        <span>SKU</span><span>数量</span><span>单价 (选填)</span><span>小计</span><span></span>
+      </div>
+      <div id="itemRows"></div>
+      <button class="add-row-btn" onclick="addItemRow()">＋ 加一行 SKU</button>
+      <div class="order-total" id="orderTotalDisplay"></div>
     </div>
 
     <div class="card">
@@ -312,6 +312,16 @@ textarea{resize:vertical;min-height:70px;}
     </div>
 
     <div class="card">
+      <div class="card-title">附件 (图片 / PDF，整批共用)</div>
+      <div class="file-drop" onclick="document.getElementById('bulk_files').click()">
+        <input type="file" id="bulk_files" multiple accept="image/*,.pdf" onchange="handleBulkFilesPicked(this)">
+        📎 点击选择文件（比如整批 PO 汇总表）
+      </div>
+      <div class="file-list" id="bulkFileList"></div>
+      <button class="btn-outline" id="parsePoBtnBulk" onclick="parsePOBulk()" style="margin-top:10px;width:100%;">🤖 AI 读取 PO 并自动拆门店</button>
+    </div>
+
+    <div class="card">
       <div class="card-title">本次要下的 SKU</div>
       <div class="row2">
         <select id="bulkSkuPicker"></select>
@@ -323,16 +333,6 @@ textarea{resize:vertical;min-height:70px;}
       <div class="card-title">各门店数量</div>
       <div id="bulkTableWrap" style="overflow-x:auto;"></div>
       <button class="add-row-btn" onclick="addBulkRow()">＋ 加一行门店</button>
-    </div>
-
-    <div class="card">
-      <div class="card-title">附件 (图片 / PDF，整批共用)</div>
-      <div class="file-drop" onclick="document.getElementById('bulk_files').click()">
-        <input type="file" id="bulk_files" multiple accept="image/*,.pdf" onchange="handleBulkFilesPicked(this)">
-        📎 点击选择文件（比如整批 PO 汇总表）
-      </div>
-      <div class="file-list" id="bulkFileList"></div>
-      <button class="btn-outline" id="parsePoBtnBulk" onclick="parsePOBulk()" style="margin-top:10px;width:100%;">🤖 AI 读取 PO 并自动拆门店</button>
     </div>
 
     <button class="btn-primary" id="bulkSubmitBtn" onclick="submitBulkOrders()">📤 提交全部门店订单</button>
