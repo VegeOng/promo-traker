@@ -282,6 +282,10 @@
       </table>
     </div>
 
+    <!-- 4c. Outlet Order Gaps (AEON Co. / AEON Big / Village Grocer) -->
+    <div class="section-title">🏪 Outlet Order Gaps</div>
+    <div id="s-outlet-gaps-box"></div>
+
     <!-- 4. Monthly Trend -->
     <div class="section-title">📈 Monthly Sales Trend</div>
     <div class="chart-card">
@@ -463,6 +467,96 @@
     return { curData, prevData, yearData, selY, selM, label, prevLabel };
   }
 
+  // ── Outlet Order Gaps (only customers with real branch-level OUTLET data) ──
+  // vege confirmed 2026-12-05: only these three actually have per-outlet rows today;
+  // Lotus's/Jaya/MYNEWS OUTLET is DC/warehouse-level, not a real branch list.
+  const OUTLET_COMPANIES = ['AEON CO.', 'AEON BIG', 'VILLAGE GROCER'];
+  // Known duplicate/typo spellings in the sheet, merged to one canonical name so they
+  // don't show up as separate "always missing" outlets. Only clear typos — ambiguous
+  // ones (could be a different real branch) are left unmerged on purpose.
+  const OUTLET_ALIAS = {
+    'AEON BUKIT MERTAJAM':'BUKIT MERTAJAM', 'AEON KUCHING CENTER':'KUCHING CENTRAL',
+    'KUCHING':'KUCHING CENTRAL', 'KUCHING CENTRAL STORE':'KUCHING CENTRAL',
+    'AEON NILAI':'NILAI', 'AEON SETIA STYLE ECOHILL':'SETIA ECOHILL',
+    'AEON STYLE SETIA ECOHILL':'SETIA ECOHILL', 'STYLE SETIA ECOHILL':'SETIA ECOHILL',
+    'AEON SHAH ALAM':'SHAH ALAM', 'SHAH ALAM STORE':'SHAH ALAM',
+    'BANDAR DATO ONN':'DATO ONN', 'KOTA BHARU STORE':'KOTA BHARU',
+    'KUALAIJAYA':'KULAIJAYA', 'MAXVALU DANGABAY':'MAXVALU DANGA BAY',
+    'METRP PRIMA':'METRO PRIMA', 'MMETRO PRIMA':'METRO PRIMA',
+    'TEBRAUCITY':'TEBRAU CITY', 'TERBRAU CITY':'TEBRAU CITY',
+    'EKO CHERAS':'EKOCHERAS', 'FIRST AVENUR PENANG':'FIRST AVENUE PENANG',
+    'COALFIELDS':'COALFIELDS RETAIL PARK', 'BIG PEARL SHOPPING GA':'BIG PEARL',
+    'MET GALERIA':'MER GALERIA', 'PARK SELAYANG':'168 PARK SELAYANG',
+    'HARTAMAS SHOPPING CENTER':'HARTAMAS',
+  };
+  function canonOutlet(raw){
+    const s = (raw||'').trim().toUpperCase().replace(/\s+/g,' ');
+    if(!s) return null;
+    return OUTLET_ALIAS[s] || s;
+  }
+  const mkEncode = (y,m)=>y*12+m;
+  const mkDecode = mk=>({ y: Math.floor((mk-1)/12), m: ((mk-1)%12)+1 });
+
+  // For the given month, finds every known outlet (under these 3 companies, from this
+  // salesperson's own order history) that has NO order this month, plus how many
+  // consecutive months (incl. this one) it's been missing, and its last order date.
+  function computeOutletGaps(selY, selM){
+    const out = {};
+    const targetMK = mkEncode(selY, selM);
+    OUTLET_COMPANIES.forEach(comp=>{
+      const rows = allMyData.filter(r=>(r['COMPANY']||'').trim().toUpperCase()===comp);
+      const universe = new Set();
+      const byMonth = {}; // monthKey -> Set(outlet)
+      rows.forEach(r=>{
+        const o = canonOutlet(r['OUTLET']);
+        const y = parseInt(r['YEAR']), m = parseInt(r['MONTH']);
+        if (!o || !y || !m) return;
+        universe.add(o);
+        const mk = mkEncode(y,m);
+        (byMonth[mk] = byMonth[mk] || new Set()).add(o);
+      });
+      const present = byMonth[targetMK] || new Set();
+      const missing = [...universe].filter(o=>!present.has(o)).map(o=>{
+        let streak=0, mk=targetMK;
+        while (streak<36 && !(byMonth[mk] && byMonth[mk].has(o))) { streak++; mk--; }
+        const found = byMonth[mk] && byMonth[mk].has(o);
+        const last = found ? mkDecode(mk) : null;
+        return { outlet:o, streak, lastY: last?last.y:null, lastM: last?last.m:null };
+      }).sort((a,b)=>b.streak-a.streak);
+      out[comp] = { universeSize: universe.size, missing };
+    });
+    return out;
+  }
+
+  function renderOutletGaps(selY, selM, label){
+    const box = document.getElementById('s-outlet-gaps-box');
+    if (!box) return;
+    if (!selM) { box.innerHTML = '<div class="empty">Pick a specific month (not Year/All) to see outlet order gaps.</div>'; return; }
+    const results = computeOutletGaps(selY, selM);
+    const anyData = Object.values(results).some(r=>r.universeSize>0);
+    if (!anyData) { box.innerHTML = '<div class="empty">No AEON Co. / AEON Big / Village Grocer orders found under your account.</div>'; return; }
+    box.innerHTML = Object.entries(results).map(([comp,r])=>{
+      if (!r.universeSize) {
+        return `<div class="table-card"><div class="period-bar"><span class="period-title">${escHtml(comp)}</span><span style="font-size:12px;color:#9ca3af">no outlet-level data yet</span></div></div>`;
+      }
+      const orderedCount = r.universeSize - r.missing.length;
+      const head = `<div class="period-bar">
+        <span class="period-title">${escHtml(comp)} — ${orderedCount}/${r.universeSize} outlets ordered in ${label}</span>
+        ${r.missing.length ? `<span style="font-size:12px;color:#dc2626;font-weight:700">${r.missing.length} missing</span>` : ''}
+      </div>`;
+      const body = r.missing.length
+        ? `<table class="data-table"><thead><tr><th>Outlet</th><th>Months Missing</th><th>Last Order</th></tr></thead><tbody>${
+            r.missing.map(m=>{
+              const color = m.streak>=3 ? '#dc2626' : m.streak>=2 ? '#d97706' : '#6b7280';
+              const lastStr = m.lastY!=null ? `${mNames[m.lastM-1]} ${m.lastY}` : '—';
+              return `<tr><td><strong>${escHtml(m.outlet)}</strong></td><td style="font-weight:700;color:${color}">${m.streak} mo</td><td class="last-date">${lastStr}</td></tr>`;
+            }).join('')
+          }</tbody></table>`
+        : `<div style="padding:14px;color:#166534;font-weight:600;font-size:13px">✅ All outlets ordered this period</div>`;
+      return `<div class="table-card">${head}${body}</div>`;
+    }).join('');
+  }
+
   function renderPeriod() {
     if (!allMyData.length) return;
     const { curData, prevData, yearData, selY, selM, label, prevLabel } = getPeriodData();
@@ -603,6 +697,7 @@
     renderTopCustomers(curData);
     renderTopSkus(curData);
     renderTopSkusRevenue(curData);
+    renderOutletGaps(selY, selM, label);
   }
 
   function renderTopCustomers(data) {
