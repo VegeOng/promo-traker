@@ -51,17 +51,24 @@ module.exports = async function handler(req, res) {
   ]
 }`;
 
-  const prompt = `你是帮忙处理采购订单(PO)的助手。附件是客户发来的一张采购订单（可能是图片或PDF，可能有好几页/好几家门店）。
+  const prompt = `你是帮忙处理采购订单(PO)的助手。附件是客户发来的一张采购订单（可能是图片或PDF，可能有好几页/好几家门店/好几十行商品）。
 
-请仔细读出里面的信息，按照下面这个 JSON 格式原样输出（只输出 JSON，不要加任何说明文字、不要用 markdown 代码块包起来）：
+**最重要的要求：一行都不能漏。** 这是最常出问题的地方——PO 上一共有几家门店、每家门店有几行商品，你输出的 rows/items 数量必须跟原件完全一致，不能因为图片密、字小、或者你觉得不重要就跳过某几行不写。哪怕某一行字迹模糊、看不清楚，也要把它列出来，raw_label 填你能辨认出的部分（辨认不出就填 "(看不清)"），qty 填 0，不能直接整行省略。
+
+做法：
+1. 先在心里（或用一两句简短文字）数一下这张 PO 总共有几家门店、总共有几行商品/SKU。
+2. 然后输出 JSON，确认你输出的门店数/行数跟你数出来的一致。
+3. 最后把完整 JSON 放在一个 \`\`\`json 代码块里（前面可以有你数数/确认的文字，但 JSON 本身必须完整、合法、不能被截断）。
+
+JSON 格式如下：
 
 ${schemaText}
 
 注意：
-- "matched_sku" 只能从这个内部 SKU 代码清单里选，一个字都不能改：[${skuListText}]。PO 上客户自己的品名/代码通常跟这个清单长得不一样，你要凭品名/包装描述去猜最接近的一个；如果这一行看起来不是我们的产品、或者你没有把握，matched_sku 填 null，但 raw_label 一定要照抄 PO 上写的文字，不要自己编。
-- qty 填 PO 上的订购数量（数字），看不清楚就填 0。
+- "matched_sku" 只能从这个内部 SKU 代码清单里选，一个字都不能改：[${skuListText}]。PO 上客户自己的品名/代码通常跟这个清单长得不一样，你要凭品名/包装描述去猜最接近的一个；如果这一行看起来不是我们的产品、或者你没有把握，matched_sku 填 null，但 raw_label 一定要照抄 PO 上写的文字，不要自己编，也不能省略不写。
+- qty 填 PO 上的订购数量（数字），看不清楚就填 0，但这一行本身还是要列出来。
 - po_date 一定要转成 YYYY-MM-DD 格式。
-- ${mode === 'bulk' ? '这张 PO 如果涵盖多家门店，每家门店拆成 rows 里的一条；如果只有一家门店，rows 里就只有一条。' : '这张 PO 只对应一家门店。'}`;
+- ${mode === 'bulk' ? '这张 PO 如果涵盖多家门店，每家门店拆成 rows 里的一条，门店数量必须跟原件一致，一家都不能漏；如果只有一家门店，rows 里就只有一条。' : '这张 PO 只对应一家门店，但门店底下的每一行商品都要列出来，一行都不能漏。'}`;
 
   const fileBlockType = mediaType === 'application/pdf' ? 'document' : 'image';
 
@@ -75,7 +82,7 @@ ${schemaText}
       },
       body: JSON.stringify({
         model: 'claude-sonnet-5-5',
-        max_tokens: 8000,
+        max_tokens: 16000,
         messages: [{
           role: 'user',
           content: [
@@ -92,12 +99,22 @@ ${schemaText}
     }
 
     const text = (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
-    const jsonText = text.replace(/^```(json)?/i, '').replace(/```$/, '').trim();
+
+    // 优先抓 ```json ... ``` 代码块；没有的话，退而求其次抓第一个 { 到最后一个 } 之间的内容
+    // （前面允许有数门店/数行数的说明文字）
+    const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
+    let jsonText = fenced ? fenced[1].trim() : text;
+    if (!fenced) {
+      const start = jsonText.indexOf('{');
+      const end = jsonText.lastIndexOf('}');
+      if (start !== -1 && end !== -1 && end > start) jsonText = jsonText.slice(start, end + 1);
+    }
 
     let parsed;
     try {
       parsed = JSON.parse(jsonText);
     } catch (e) {
+      console.error('parse-po: failed to parse AI JSON. Raw text:', text);
       return res.status(502).json({ error: 'AI 返回的内容不是合法 JSON，请重试或换一张更清楚的图片。' });
     }
 
