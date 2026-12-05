@@ -338,9 +338,13 @@ async function loadSkus() {
 
 async function loadCompanies() {
   try {
-    const res = await fetch(SUPABASE_URL + '/rest/v1/customers?order=name.asc&select=name', { headers: H });
+    const res = await fetch(SUPABASE_URL + '/rest/v1/customers?order=name.asc&select=name,salesperson', { headers: H });
     const data = await res.json();
-    if (Array.isArray(data)) companyList = data.map(d => d.name);
+    if (Array.isArray(data)) {
+      // 只显示分配给自己的客户 + 还没分配的，避免看到别的销售员客户
+      const mine = data.filter(d => !d.salesperson || d.salesperson.toUpperCase() === loggedInName.toUpperCase());
+      companyList = mine.map(d => d.name);
+    }
     document.getElementById('companyList').innerHTML = companyList.map(c => `<option value="${escH(c)}">`).join('');
   } catch(e) { companyList = []; }
 }

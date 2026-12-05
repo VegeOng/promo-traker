@@ -41,6 +41,10 @@ input:focus{border-color:var(--green);background:white;box-shadow:0 0 0 3px rgba
 .cust-del{background:var(--red-bg);color:var(--red);border:1px solid var(--red-border);}
 .cust-del:hover{background:#fca5a5;}
 .search-box{margin-bottom:14px;}
+.filter-row{display:flex;gap:8px;margin-bottom:14px;}
+.filter-row select{width:auto;flex:1;padding:8px 10px;border:1.5px solid var(--b1);border-radius:8px;font-size:13px;font-family:var(--font);background:var(--s2);}
+.sp-select{background:var(--s1);border:1px solid var(--b2);border-radius:7px;padding:5px 8px;font-size:12px;font-family:var(--font);flex-shrink:0;}
+.sp-select.unassigned{color:var(--t3);}
 .loading{text-align:center;padding:20px;color:var(--t3);font-size:13px;}
 .empty{text-align:center;padding:24px;color:var(--t3);font-size:13px;}
 .count-badge{font-size:11px;color:var(--t3);font-weight:600;font-family:var(--mono);}
@@ -104,6 +108,16 @@ input:focus{border-color:var(--green);background:white;box-shadow:0 0 0 3px rgba
     <div class="search-box">
       <input type="text" id="searchBox" placeholder="🔍 Search customers…" oninput="renderList()">
     </div>
+    <div class="filter-row">
+      <select id="filterSalesperson" onchange="renderList()">
+        <option value="">All salespeople</option>
+        <option value="__none__">未分配 Unassigned</option>
+        <option value="Vege">Vege</option>
+        <option value="Carol">Carol</option>
+        <option value="Raymond">Raymond</option>
+        <option value="Wan">Wan</option>
+      </select>
+    </div>
     <div id="custList"><div class="loading">Loading…</div></div>
   </div>
 </div>
@@ -128,20 +142,43 @@ async function loadCustomers() {
   }
 }
 
+const SALESPEOPLE = ['Vege','Carol','Raymond','Wan'];
+
 function renderList() {
   const list = document.getElementById('custList');
   const q = (document.getElementById('searchBox').value||'').trim().toLowerCase();
-  const filtered = q ? customers.filter(c=>c.name.toLowerCase().includes(q)) : customers;
+  const spFilter = document.getElementById('filterSalesperson').value;
+  let filtered = q ? customers.filter(c=>c.name.toLowerCase().includes(q)) : customers;
+  if (spFilter === '__none__') filtered = filtered.filter(c=>!c.salesperson);
+  else if (spFilter) filtered = filtered.filter(c=>(c.salesperson||'').toLowerCase()===spFilter.toLowerCase());
   document.getElementById('custCount').textContent = customers.length + ' total';
   if (!filtered.length) { list.innerHTML = '<div class="empty">No customers found.</div>'; return; }
   list.innerHTML = `<div class="cust-list">${filtered.map(c => `
     <div class="cust-item">
       <span class="cust-name">${escH(c.name)}</span>
       <span class="cust-actions">
+        <select class="sp-select ${c.salesperson?'':'unassigned'}" onchange="updateSalesperson(${c.id}, this.value)">
+          <option value="" ${!c.salesperson?'selected':''}>未分配</option>
+          ${SALESPEOPLE.map(sp=>`<option value="${sp}" ${c.salesperson===sp?'selected':''}>${sp}</option>`).join('')}
+        </select>
         <button class="cust-btn" onclick="renameCustomer(${c.id}, '${escH(c.name)}')" title="Rename">✏️</button>
         <button class="cust-btn cust-del" onclick="deleteCustomer(${c.id}, '${escH(c.name)}')" title="Delete">✕</button>
       </span>
     </div>`).join('')}</div>`;
+}
+
+async function updateSalesperson(id, value) {
+  const c = customers.find(x=>x.id===id);
+  if (c) c.salesperson = value || null;
+  try {
+    await fetch(SUPABASE_URL + '/rest/v1/customers?id=eq.' + id, {
+      method: 'PATCH', headers: H,
+      body: JSON.stringify({ salesperson: value || null })
+    });
+    renderList();
+  } catch(e) {
+    showMsg('error', 'Failed to update salesperson.');
+  }
 }
 
 async function addCustomer() {
