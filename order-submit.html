@@ -944,11 +944,22 @@ function renderOrderItem(o, { items, msgs, files }) {
           <textarea id="reply-${o.id}" placeholder="回复留言…"></textarea>
           <button class="btn-send" onclick="event.stopPropagation();sendSalesMessage(${o.id})">发送</button>
         </div>
-        ${o.status==='blocked'?`<div class="action-row">
-          <button class="btn-outline" onclick="event.stopPropagation();startEdit(${o.id})">✏️ 修改后重新提交</button>
+        ${o.status!=='shipped'?`<div class="action-row">
+          ${o.status==='blocked'?`<button class="btn-outline" onclick="event.stopPropagation();startEdit(${o.id})">✏️ 修改后重新提交</button>`:''}
+          <button class="btn-outline" style="color:var(--red);border-color:var(--red-border);" onclick="event.stopPropagation();deleteMyOrder(${o.id},'${ref}')">🗑️ 删除订单</button>
         </div>`:''}
       </div>
     </div>`;
+}
+
+async function deleteMyOrder(orderId, ref) {
+  if (!confirm(`确定要删除订单 ${ref} 吗？删除后无法恢复。`)) return;
+  try {
+    await fetch(SUPABASE_URL + '/rest/v1/orders?id=eq.' + orderId, { method: 'DELETE', headers: H });
+    loadMyOrders();
+  } catch(e) {
+    alert('删除失败: ' + e.message);
+  }
 }
 
 function renderMsg(m) {
