@@ -254,10 +254,10 @@ textarea{resize:vertical;min-height:70px;}
       <div class="card-title">附件 (图片 / PDF)</div>
       <div class="file-drop" onclick="document.getElementById('f_files').click()">
         <input type="file" id="f_files" multiple accept="image/*,.pdf" onchange="handleFilesPicked(this)">
-        📎 点击选择文件，或拍照上传 PO 截图 / PDF
+        📎 点击选择文件，或拍照上传 PO 截图 / PDF（会自动用 AI 读取填表）
       </div>
       <div class="file-list" id="fileList"></div>
-      <button class="btn-outline" id="parsePoBtnSingle" onclick="parsePOSingle()" style="margin-top:10px;width:100%;">🤖 AI 读取 PO 并自动填表</button>
+      <div id="parseStatusSingle" style="font-size:12px;color:var(--t3);margin-top:8px;"></div>
     </div>
 
     <div class="card">
@@ -315,10 +315,10 @@ textarea{resize:vertical;min-height:70px;}
       <div class="card-title">附件 (图片 / PDF，整批共用)</div>
       <div class="file-drop" onclick="document.getElementById('bulk_files').click()">
         <input type="file" id="bulk_files" multiple accept="image/*,.pdf" onchange="handleBulkFilesPicked(this)">
-        📎 点击选择文件（比如整批 PO 汇总表）
+        📎 点击选择文件（比如整批 PO 汇总表，会自动用 AI 读取拆门店）
       </div>
       <div class="file-list" id="bulkFileList"></div>
-      <button class="btn-outline" id="parsePoBtnBulk" onclick="parsePOBulk()" style="margin-top:10px;width:100%;">🤖 AI 读取 PO 并自动拆门店</button>
+      <div id="parseStatusBulk" style="font-size:12px;color:var(--t3);margin-top:8px;"></div>
     </div>
 
     <div class="card">
@@ -518,9 +518,11 @@ function getItems() {
 // FILES
 // ══════════════════════════════════════════
 function handleFilesPicked(input) {
-  Array.from(input.files).forEach(f => pendingFiles.push(f));
+  const newFiles = Array.from(input.files);
+  newFiles.forEach(f => pendingFiles.push(f));
   input.value = '';
   renderFileList();
+  if (newFiles.length) parsePOSingle(newFiles[newFiles.length - 1]);
 }
 function renderFileList() {
   const el = document.getElementById('fileList');
@@ -551,11 +553,10 @@ function fileToBase64(file) {
   });
 }
 
-async function parsePOSingle() {
-  if (!pendingFiles.length) { alert('请先在上面选择要识别的 PO 文件。'); return; }
-  const file = pendingFiles[pendingFiles.length - 1];
-  const btn = document.getElementById('parsePoBtnSingle');
-  btn.disabled = true; btn.textContent = '🤖 识别中…（可能要几秒到几十秒）';
+async function parsePOSingle(file) {
+  if (!file) { if (!pendingFiles.length) return; file = pendingFiles[pendingFiles.length - 1]; }
+  const status = document.getElementById('parseStatusSingle');
+  status.textContent = '🤖 正在用 AI 读取这份 PO…（可能要几秒到几十秒）';
   try {
     const { base64, mediaType } = await fileToBase64(file);
     const res = await fetch('/api/parse-po', {
@@ -565,11 +566,10 @@ async function parsePOSingle() {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'AI 识别失败');
     applyParsedSingle(data);
-    showAlert('submitSuccess', '🤖 已根据 PO 自动填入，请检查数字对不对再提交。');
+    status.textContent = '🤖 已自动填入，请检查数字对不对再提交。';
   } catch(e) {
-    showAlert('submitError', 'AI 识别失败: ' + e.message);
+    status.textContent = '⚠️ AI 识别失败: ' + e.message + '（文件还是会当附件保留，手动填就好）';
   }
-  btn.disabled = false; btn.textContent = '🤖 AI 读取 PO 并自动填表';
 }
 
 function applyParsedSingle(data) {
@@ -585,11 +585,10 @@ function applyParsedSingle(data) {
   }
 }
 
-async function parsePOBulk() {
-  if (!bulkFiles.length) { alert('请先在上面选择要识别的 PO 文件。'); return; }
-  const file = bulkFiles[bulkFiles.length - 1];
-  const btn = document.getElementById('parsePoBtnBulk');
-  btn.disabled = true; btn.textContent = '🤖 识别中…（多门店 PO 可能要久一点）';
+async function parsePOBulk(file) {
+  if (!file) { if (!bulkFiles.length) return; file = bulkFiles[bulkFiles.length - 1]; }
+  const status = document.getElementById('parseStatusBulk');
+  status.textContent = '🤖 正在用 AI 读取这份 PO…（多门店 PO 可能要久一点）';
   try {
     const { base64, mediaType } = await fileToBase64(file);
     const res = await fetch('/api/parse-po', {
@@ -599,11 +598,10 @@ async function parsePOBulk() {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'AI 识别失败');
     applyParsedBulk(data);
-    showAlert('bulkSuccess', `🤖 已自动拆出 ${(data.rows||[]).length} 家门店，请检查数字对不对再提交。`);
+    status.textContent = `🤖 已自动拆出 ${(data.rows||[]).length} 家门店，请检查数字对不对再提交。`;
   } catch(e) {
-    showAlert('bulkError', 'AI 识别失败: ' + e.message);
+    status.textContent = '⚠️ AI 识别失败: ' + e.message + '（文件还是会当附件保留，手动填就好）';
   }
-  btn.disabled = false; btn.textContent = '🤖 AI 读取 PO 并自动拆门店';
 }
 
 function applyParsedBulk(data) {
@@ -715,9 +713,11 @@ function renderBulkTable() {
 }
 
 function handleBulkFilesPicked(input) {
-  Array.from(input.files).forEach(f => bulkFiles.push(f));
+  const newFiles = Array.from(input.files);
+  newFiles.forEach(f => bulkFiles.push(f));
   input.value = '';
   renderBulkFileList();
+  if (newFiles.length) parsePOBulk(newFiles[newFiles.length - 1]);
 }
 function renderBulkFileList() {
   document.getElementById('bulkFileList').innerHTML = bulkFiles.map((f,i) => `
