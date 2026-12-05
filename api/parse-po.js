@@ -38,6 +38,7 @@ module.exports = async function handler(req, res) {
   "type": "MT" | "GT" | "IB" or null,
   "items": [
     { "raw_label": string,          // PO 上印的原始品名/代码，照抄
+      "ean": string or null,        // 这一行自己的条码/EAN Code/barcode 数字，PO 上有印就照抄，没有就 null
       "matched_sku": string or null, // 从下面「内部 SKU 代码」清单里选最接近的一个代码；如果完全不确定就填 null
       "qty": number }
   ]
@@ -49,7 +50,7 @@ module.exports = async function handler(req, res) {
     { "outlet": string,             // 这一家门店的名称或门店代码，照抄 PO 上写的
       "po_number": string or null,  // 如果每家门店有各自的 PO 编号就填，没有就 null
       "items": [
-        { "raw_label": string, "matched_sku": string or null, "qty": number }
+        { "raw_label": string, "ean": string or null, "matched_sku": string or null, "qty": number }
       ]
     }
   ]
@@ -69,6 +70,7 @@ JSON 格式如下：
 ${schemaText}
 
 注意：
+- 先看这一行有没有印条码/EAN Code/barcode（通常是一串 10-13 位数字），有的话原样抄进 "ean"；这个之后我们系统会拿去跟内部资料库的条码做精确比对，比用品名猜还准，所以能抄到就一定要抄。
 - "matched_sku" 只能从这个清单里选一个代码（等号左边那个，一个字都不能改），清单格式是「代码 = 正式品名/口味」（没有正式品名的只有代码）：[${skuListText}]。
   客户 PO 上写的品名/描述几乎不会跟我们的内部代码长得像，你要拿 PO 上那一行的品名/口味/规格去跟上面「= 」后面的正式品名做语义比对（哪怕用词不完全一样，比如 PO 写 "Spicy" 而我们写的是其他形容"辣"的词，只要是同一个口味/产品就算对上），選最接近的那一个代码；完全看不出是哪个、或者清单里没有对应产品，matched_sku 才填 null。raw_label 一定要照抄 PO 上写的文字，不要自己编，也不能省略不写。
 - raw_label 绝对不能是空字符串。就算这一行的品名/代码你完全看不清楚，也要填类似 "(第X行，无法辨认品名)" 这样的文字，让人知道这里有一行需要自己手动确认，不能留空白。
@@ -122,6 +124,20 @@ ${schemaText}
     } catch (e) {
       console.error('parse-po: failed to parse AI JSON. Raw text:', text);
       return res.status(502).json({ error: 'AI 返回的内容不是合法 JSON，请重试或换一张更清楚的图片。' });
+    }
+
+    // 条码精确比对：如果这一行读到了条码，而且刚好跟我们资料库里某个 SKU 的条码一模一样，
+    // 直接用这个覆盖掉 AI 自己猜的 matched_sku —— 条码比对比语义猜测可靠很多。
+    const barcodeMap = new Map();
+    (knownSkus || []).forEach(s => { if (s.barcode) barcodeMap.set(String(s.barcode).replace(/\D/g,''), s.sku_name); });
+    const normEan = v => String(v||'').replace(/\D/g,'');
+    const applyBarcodeOverride = items => (items||[]).forEach(it => {
+      const matched = it.ean && barcodeMap.get(normEan(it.ean));
+      if (matched) it.matched_sku = matched;
+    });
+    if (barcodeMap.size) {
+      if (Array.isArray(parsed.items)) applyBarcodeOverride(parsed.items);
+      if (Array.isArray(parsed.rows)) parsed.rows.forEach(r => applyBarcodeOverride(r.items));
     }
 
     return res.status(200).json(parsed);

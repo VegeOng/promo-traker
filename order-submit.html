@@ -410,7 +410,7 @@ async function loadSkus() {
   try {
     const res = await fetch(SUPABASE_URL + '/rest/v1/sample_skus?order=sort_order.asc,sku_name.asc', { headers: H });
     const data = await res.json();
-    if (Array.isArray(data)) skuList = data.map(d => ({ sku_name: d.sku_name, sell_price: d.sell_price, description: d.description }));
+    if (Array.isArray(data)) skuList = data.map(d => ({ sku_name: d.sku_name, sell_price: d.sell_price, description: d.description, barcode: d.barcode }));
   } catch(e) { skuList = []; }
 }
 
@@ -564,7 +564,7 @@ async function parsePOSingle(file) {
     const { base64, mediaType } = await fileToBase64(file);
     const res = await fetch('/api/parse-po', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mode: 'single', fileBase64: base64, mediaType, knownSkus: skuList.map(s=>({sku_name:s.sku_name, description:s.description})) })
+      body: JSON.stringify({ mode: 'single', fileBase64: base64, mediaType, knownSkus: skuList.map(s=>({sku_name:s.sku_name, description:s.description, barcode:s.barcode})) })
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'AI 识别失败');
@@ -596,7 +596,7 @@ async function parsePOBulk(file) {
     const { base64, mediaType } = await fileToBase64(file);
     const res = await fetch('/api/parse-po', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mode: 'bulk', fileBase64: base64, mediaType, knownSkus: skuList.map(s=>({sku_name:s.sku_name, description:s.description})) })
+      body: JSON.stringify({ mode: 'bulk', fileBase64: base64, mediaType, knownSkus: skuList.map(s=>({sku_name:s.sku_name, description:s.description, barcode:s.barcode})) })
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'AI 识别失败');
