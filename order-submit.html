@@ -267,6 +267,7 @@ textarea{resize:vertical;min-height:70px;}
         📎 点击选择文件，或拍照上传 PO 截图 / PDF
       </div>
       <div class="file-list" id="fileList"></div>
+      <button class="btn-outline" id="parsePoBtnSingle" onclick="parsePOSingle()" style="margin-top:10px;width:100%;">🤖 AI 读取 PO 并自动填表</button>
     </div>
 
     <div class="card">
@@ -331,6 +332,7 @@ textarea{resize:vertical;min-height:70px;}
         📎 点击选择文件（比如整批 PO 汇总表）
       </div>
       <div class="file-list" id="bulkFileList"></div>
+      <button class="btn-outline" id="parsePoBtnBulk" onclick="parsePOBulk()" style="margin-top:10px;width:100%;">🤖 AI 读取 PO 并自动拆门店</button>
     </div>
 
     <button class="btn-primary" id="bulkSubmitBtn" onclick="submitBulkOrders()">📤 提交全部门店订单</button>
@@ -534,6 +536,93 @@ function fileTypeOf(f) {
   if (f.type.startsWith('image/')) return 'image';
   if (f.type === 'application/pdf') return 'pdf';
   return 'other';
+}
+
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = reader.result;
+      const base64 = String(result).split(',')[1] || '';
+      resolve({ base64, mediaType: file.type || 'application/octet-stream' });
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+async function parsePOSingle() {
+  if (!pendingFiles.length) { alert('请先在上面选择要识别的 PO 文件。'); return; }
+  const file = pendingFiles[pendingFiles.length - 1];
+  const btn = document.getElementById('parsePoBtnSingle');
+  btn.disabled = true; btn.textContent = '🤖 识别中…（可能要几秒到几十秒）';
+  try {
+    const { base64, mediaType } = await fileToBase64(file);
+    const res = await fetch('/api/parse-po', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: 'single', fileBase64: base64, mediaType, knownSkus: skuList.map(s=>({sku_name:s.sku_name})) })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'AI 识别失败');
+    applyParsedSingle(data);
+    showAlert('submitSuccess', '🤖 已根据 PO 自动填入，请检查数字对不对再提交。');
+  } catch(e) {
+    showAlert('submitError', 'AI 识别失败: ' + e.message);
+  }
+  btn.disabled = false; btn.textContent = '🤖 AI 读取 PO 并自动填表';
+}
+
+function applyParsedSingle(data) {
+  if (data.company && !document.getElementById('f_company').value.trim()) document.getElementById('f_company').value = data.company;
+  if (data.outlet && !document.getElementById('f_outlet').value.trim()) document.getElementById('f_outlet').value = data.outlet;
+  if (data.po_number && !document.getElementById('f_po_number').value.trim()) document.getElementById('f_po_number').value = data.po_number;
+  if (data.po_date) document.getElementById('f_po_date').value = data.po_date;
+  if (data.type) document.getElementById('f_type').value = data.type;
+  if (Array.isArray(data.items) && data.items.length) {
+    document.getElementById('itemRows').innerHTML = '';
+    data.items.forEach(it => addItemRow(it.matched_sku || it.raw_label, it.qty || '', null));
+    recalcTotal();
+  }
+}
+
+async function parsePOBulk() {
+  if (!bulkFiles.length) { alert('请先在上面选择要识别的 PO 文件。'); return; }
+  const file = bulkFiles[bulkFiles.length - 1];
+  const btn = document.getElementById('parsePoBtnBulk');
+  btn.disabled = true; btn.textContent = '🤖 识别中…（多门店 PO 可能要久一点）';
+  try {
+    const { base64, mediaType } = await fileToBase64(file);
+    const res = await fetch('/api/parse-po', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: 'bulk', fileBase64: base64, mediaType, knownSkus: skuList.map(s=>({sku_name:s.sku_name})) })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'AI 识别失败');
+    applyParsedBulk(data);
+    showAlert('bulkSuccess', `🤖 已自动拆出 ${(data.rows||[]).length} 家门店，请检查数字对不对再提交。`);
+  } catch(e) {
+    showAlert('bulkError', 'AI 识别失败: ' + e.message);
+  }
+  btn.disabled = false; btn.textContent = '🤖 AI 读取 PO 并自动拆门店';
+}
+
+function applyParsedBulk(data) {
+  if (data.company && !document.getElementById('bulk_company').value.trim()) document.getElementById('bulk_company').value = data.company;
+  if (data.po_date) document.getElementById('bulk_po_date').value = data.po_date;
+  if (!Array.isArray(data.rows) || !data.rows.length) return;
+
+  const allSkus = new Set(bulkSkus);
+  data.rows.forEach(r => (r.items||[]).forEach(it => allSkus.add(it.matched_sku || it.raw_label)));
+  bulkSkus = Array.from(allSkus);
+
+  bulkRows = data.rows.map(r => {
+    const qty = {};
+    (r.items||[]).forEach(it => { qty[it.matched_sku || it.raw_label] = it.qty || 0; });
+    return { outlet: r.outlet || '', po_number: r.po_number || '', qty };
+  });
+  for (let i=0;i<3;i++) bulkRows.push({ outlet:'', po_number:'', qty:{} });
+  renderBulkSkuPicker();
+  renderBulkTable();
 }
 
 async function uploadFileListToOrder(orderId, filesArr) {
