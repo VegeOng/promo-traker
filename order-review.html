@@ -547,6 +547,24 @@ async function confirmBlock() {
   } catch(e) { showAlert('queueError', '操作失败: ' + e.message); }
 }
 
+// 订单一旦出货，附件(PO截图/PDF)就不再需要留着占空间，自动从 storage 清掉
+async function deleteOrderAttachments(orderId) {
+  try {
+    const listRes = await fetch(SUPABASE_URL + '/storage/v1/object/list/order-attachments', {
+      method: 'POST', headers: H,
+      body: JSON.stringify({ prefix: orderId + '/', limit: 100, offset: 0 })
+    });
+    const files = await listRes.json();
+    if (Array.isArray(files) && files.length) {
+      await fetch(SUPABASE_URL + '/storage/v1/object/order-attachments', {
+        method: 'DELETE', headers: H,
+        body: JSON.stringify({ prefixes: files.map(f => orderId + '/' + f.name) })
+      });
+    }
+    await fetch(SUPABASE_URL + '/rest/v1/order_files?order_id=eq.' + orderId, { method: 'DELETE', headers: H });
+  } catch(e) { console.warn('deleteOrderAttachments failed', e); }
+}
+
 async function confirmShip(orderId) {
   const invNo = document.getElementById('invno-' + orderId).value.trim();
   const invDate = document.getElementById('invdate-' + orderId).value;
@@ -582,6 +600,7 @@ async function confirmShip(orderId) {
         unfulfilled_amount: unfulfilled
       })
     });
+    await deleteOrderAttachments(orderId);
     await fetch(SUPABASE_URL + '/rest/v1/order_messages', {
       method: 'POST', headers: H,
       body: JSON.stringify({ order_id: orderId, author_name: reviewName, author_role: reviewRole, body: `🚚 已出货 (Invoice ${invNo})` })
