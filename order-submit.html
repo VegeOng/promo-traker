@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sales Order — MamaVege</title>
+<script src="/supabase.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#fafafa;--s1:#fff;--s2:#f3f4f6;
+  --b1:#e5e7eb;--b2:#d1d5db;
+  --t1:#111827;--t2:#4b5563;--t3:#9ca3af;
+  --green:#166534;--green2:#22c55e;--green-bg:#f0fdf4;--green-border:#bbf7d0;
+  --red:#dc2626;--red-bg:#fef2f2;--red-border:#fca5a5;
+  --amber:#d97706;--amber-bg:#fffbeb;--amber-border:#fde68a;
+  --blue:#1d4ed8;--blue-bg:#eff6ff;--blue-border:#bfdbfe;
+  --teal:#047857;--teal-bg:#ecfdf5;--teal-border:#a7f3d0;
+  --font:'Plus Jakarta Sans',sans-serif;--mono:'DM Mono',monospace;
+}
+body{background:var(--bg);color:var(--t1);font-family:var(--font);min-height:100vh;}
+
+.tab-bar{display:flex;background:var(--s1);border-bottom:1px solid var(--b1);padding:0 24px;overflow-x:auto;}
+.tab-btn{padding:12px 16px;font-size:13px;font-weight:600;color:var(--t3);border:none;background:none;cursor:pointer;border-bottom:2px solid transparent;transition:all .15s;font-family:var(--font);white-space:nowrap;}
+.tab-btn.active{color:var(--green);border-bottom-color:var(--green);}
+.tab-btn:hover:not(.active){color:var(--t2);}
+
+.main{max-width:760px;margin:0 auto;padding:28px 20px 60px;}
+.panel{display:none;}.panel.active{display:block;}
+
+.page-title{margin-bottom:24px;}
+.page-title h2{font-size:20px;font-weight:800;margin-bottom:4px;}
+.page-title p{font-size:13px;color:var(--t3);}
+
+.card{background:var(--s1);border:1px solid var(--b1);border-radius:14px;padding:20px;margin-bottom:16px;box-shadow:0 1px 3px rgba(0,0,0,.04);}
+.card-title{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--t3);margin-bottom:14px;display:flex;align-items:center;gap:8px;}
+.card-title::after{content:'';flex:1;height:1px;background:var(--b1);}
+
+.field{margin-bottom:14px;}
+.field:last-child{margin-bottom:0;}
+label{display:block;font-size:11px;font-weight:700;color:var(--t2);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px;}
+label .req{color:var(--red);}
+input,select,textarea{width:100%;padding:10px 12px;border:1.5px solid var(--b1);border-radius:10px;font-size:14px;font-family:var(--font);background:var(--s2);color:var(--t1);transition:all .2s;outline:none;appearance:none;}
+input:focus,select:focus,textarea:focus{border-color:var(--green);background:white;box-shadow:0 0 0 3px rgba(22,101,52,.06);}
+input.err,select.err,textarea.err{border-color:var(--red);}
+textarea{resize:vertical;min-height:70px;}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+.row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;}
+@media(max-width:560px){.row2,.row3{grid-template-columns:1fr;}}
+
+.name-display{padding:10px 12px;background:var(--green-bg);border:1.5px solid var(--green-border);border-radius:10px;font-size:14px;font-weight:600;color:var(--green);}
+
+.item-header{display:grid;grid-template-columns:1.3fr .8fr .9fr .9fr 32px;gap:8px;margin-bottom:6px;}
+.item-header span{font-size:10px;font-weight:700;color:var(--t3);text-transform:uppercase;letter-spacing:.05em;}
+.item-row{display:grid;grid-template-columns:1.3fr .8fr .9fr .9fr 32px;gap:8px;margin-bottom:8px;align-items:center;}
+.item-row select,.item-row input{font-size:13px;padding:8px 10px;}
+@media(max-width:600px){
+  .item-header{display:none;}
+  .item-row{grid-template-columns:1fr 1fr;grid-template-areas:"sku sku" "qty price" "rm rm";}
+  .item-row select:nth-child(1){grid-area:sku;}
+  .item-row input:nth-child(2){grid-area:qty;}
+  .item-row input:nth-child(3){grid-area:price;}
+  .item-row .rm-btn{grid-area:rm;width:100%;}
+  .item-row .line-total{display:none;}
+}
+.rm-btn{width:32px;height:32px;border:none;background:var(--red-bg);color:var(--red);border-radius:8px;cursor:pointer;font-size:16px;display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+.rm-btn:hover{background:#fca5a5;}
+.add-row-btn{width:100%;padding:9px;background:var(--green-bg);color:var(--green);border:1.5px dashed var(--green-border);border-radius:10px;font-size:13px;font-weight:700;cursor:pointer;font-family:var(--font);margin-top:4px;}
+.add-row-btn:hover{background:#dcfce7;}
+.line-total{font-size:12px;color:var(--t3);text-align:right;padding-right:4px;}
+.order-total{text-align:right;font-size:13px;font-weight:700;color:var(--t2);margin-top:6px;}
+
+.file-drop{border:1.5px dashed var(--b2);border-radius:10px;padding:16px;text-align:center;cursor:pointer;background:var(--s2);transition:all .15s;}
+.file-drop:hover{border-color:var(--green);background:var(--green-bg);}
+.file-drop input{display:none;}
+.file-list{margin-top:10px;display:flex;flex-direction:column;gap:6px;}
+.file-chip{display:flex;align-items:center;justify-content:space-between;background:var(--s2);border:1px solid var(--b1);border-radius:8px;padding:7px 10px;font-size:12px;}
+.file-chip a{color:var(--green);text-decoration:none;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.file-chip .rm-x{cursor:pointer;color:var(--red);font-weight:800;padding:0 4px;}
+
+.btn-primary{width:100%;padding:13px;background:var(--green);color:white;border:none;border-radius:10px;font-size:14px;font-weight:700;cursor:pointer;font-family:var(--font);transition:background .2s;display:flex;align-items:center;justify-content:center;gap:8px;}
+.btn-primary:hover{background:#14532d;}
+.btn-primary:disabled{background:var(--b2);cursor:not-allowed;}
+.btn-outline{padding:9px 16px;background:transparent;color:var(--green);border:1.5px solid var(--green);border-radius:10px;font-size:13px;font-weight:700;cursor:pointer;font-family:var(--font);transition:all .15s;display:inline-flex;align-items:center;gap:6px;}
+.btn-outline:hover{background:var(--green-bg);}
+.btn-cancel{padding:9px 16px;background:var(--s2);color:var(--t2);border:none;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer;font-family:var(--font);}
+.btn-send{padding:9px 16px;background:var(--green);color:white;border:none;border-radius:10px;font-size:13px;font-weight:700;cursor:pointer;font-family:var(--font);}
+.btn-send:hover{background:#14532d;}
+
+.alert{border-radius:10px;padding:14px 16px;font-size:13px;margin-bottom:16px;display:none;}
+.alert.show{display:block;}
+.alert-success{background:var(--green-bg);border:1px solid var(--green-border);color:var(--green);}
+.alert-error{background:var(--red-bg);border:1px solid var(--red-border);color:var(--red);}
+.alert-edit{background:var(--amber-bg);border:1px solid var(--amber-border);color:var(--amber);display:block;}
+
+.badge{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:700;font-family:var(--mono);white-space:nowrap;}
+.badge-submitted{background:var(--s2);color:var(--t2);border:1px solid var(--b2);}
+.badge-inreview{background:var(--blue-bg);color:var(--blue);border:1px solid var(--blue-border);}
+.badge-approved{background:var(--green-bg);color:var(--green);border:1px solid var(--green-border);}
+.badge-blocked{background:var(--red-bg);color:var(--red);border:1px solid var(--red-border);}
+.badge-shipped{background:var(--teal-bg);color:var(--teal);border:1px solid var(--teal-border);}
+
+.order-item{background:var(--s1);border:1px solid var(--b1);border-radius:12px;padding:16px;margin-bottom:10px;box-shadow:0 1px 3px rgba(0,0,0,.04);cursor:pointer;transition:all .15s;}
+.order-item:hover{border-color:var(--b2);box-shadow:0 4px 12px rgba(0,0,0,.07);}
+.order-item-top{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px;gap:10px;}
+.order-ref{font-size:12px;font-family:var(--mono);color:var(--green);font-weight:700;}
+.order-company{font-size:14px;font-weight:700;color:var(--t1);margin-top:2px;}
+.order-meta{font-size:12px;color:var(--t3);margin-top:3px;}
+.order-body{display:none;margin-top:12px;padding-top:12px;border-top:1px solid var(--b1);cursor:default;}
+.order-body.open{display:block;}
+
+.detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;}
+@media(max-width:480px){.detail-grid{grid-template-columns:1fr;}}
+.detail-item label{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--t3);margin-bottom:3px;display:block;}
+.detail-item p{font-size:13px;color:var(--t1);font-weight:500;}
+
+.prod-table{width:100%;border-collapse:collapse;font-size:13px;margin-bottom:12px;border-radius:8px;overflow:hidden;border:1px solid var(--b1);}
+.prod-table th{background:var(--s2);padding:8px 12px;text-align:left;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--t3);}
+.prod-table td{padding:9px 12px;border-top:1px solid var(--b1);}
+.prod-table tr:first-child td{border-top:none;}
+
+.block-banner{background:var(--red-bg);border:1.5px solid var(--red-border);border-radius:10px;padding:12px 14px;margin-bottom:12px;}
+.block-banner label{color:var(--red);}
+.block-banner p{font-size:13px;color:var(--t1);margin-top:2px;}
+
+.msg-thread{display:flex;flex-direction:column;gap:8px;margin-bottom:12px;}
+.msg{padding:10px 12px;border-radius:10px;font-size:13px;max-width:92%;}
+.msg-sales{background:var(--green-bg);border:1px solid var(--green-border);align-self:flex-start;}
+.msg-finance{background:var(--blue-bg);border:1px solid var(--blue-border);align-self:flex-start;}
+.msg-production{background:var(--amber-bg);border:1px solid var(--amber-border);align-self:flex-start;}
+.msg-head{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--t3);margin-bottom:3px;}
+.msg-body{color:var(--t1);white-space:pre-wrap;}
+.reply-row{display:flex;gap:8px;align-items:flex-start;}
+.reply-row textarea{min-height:44px;}
+
+.action-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;}
+
+.empty{text-align:center;padding:40px 20px;color:var(--t3);}
+.empty-icon{font-size:40px;margin-bottom:10px;}
+.empty p{font-size:13px;}
+.loading{text-align:center;padding:30px;color:var(--t3);font-size:13px;}
+
+.sec-div{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--t3);margin:20px 0 10px;display:flex;align-items:center;gap:8px;}
+.sec-div::after{content:'';flex:1;height:1px;background:var(--b1);}
+
+.mv-top{overflow:hidden}
+.mv-top-main{display:flex;justify-content:space-between;align-items:center;padding:12px 24px;background:#166534}
+.mv-top-left{display:flex;align-items:center;gap:12px}
+.mv-top-logo{height:34px;background:#fff;border-radius:8px;padding:3px 8px;display:flex;align-items:center;text-decoration:none}
+.mv-top-logo img{height:26px}
+.mv-top-sep{width:1px;height:24px;background:rgba(255,255,255,.2)}
+.mv-top-tool{color:#fff;font-size:14px;font-weight:700;letter-spacing:.3px}
+.mv-top-right{display:flex;align-items:center;gap:12px}
+.mv-top-back{color:rgba(255,255,255,.8);text-decoration:none;font-size:13px;font-weight:600}
+.mv-top-back:hover{color:#fff}
+.mv-top-sub{display:flex;justify-content:space-between;align-items:center;padding:5px 24px;background:#15532d;color:rgba(255,255,255,.6);font-size:11px}
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<div class="mv-top">
+  <div class="mv-top-main">
+    <div class="mv-top-left">
+      <a href="index.html" class="mv-top-logo"><img src="Mamavege_Logo.png" alt="MamaVege"></a>
+      <div class="mv-top-sep"></div>
+      <span class="mv-top-tool">Sales Order</span>
+    </div>
+    <div class="mv-top-right">
+      <a href="index.html" class="mv-top-back">← Hub</a>
+    </div>
+  </div>
+  <div class="mv-top-sub">
+    <span class="mv-top-date"></span>
+    <span>MamaVege Management Hub</span>
+  </div>
+</div>
+<script>document.querySelectorAll('.mv-top-date').forEach(e=>e.textContent=new Date().toLocaleDateString('en-MY',{weekday:'short',year:'numeric',month:'short',day:'numeric'}));</script>
+
+<!-- TAB BAR -->
+<div class="tab-bar">
+  <button class="tab-btn active" id="tabbtn-submit" onclick="switchTab('submit',this)">📝 提交新订单</button>
+  <button class="tab-btn" id="tabbtn-mine" onclick="switchTab('mine',this)">📋 我的订单</button>
+</div>
+
+<div class="main">
+
+  <!-- ══ TAB 1: NEW ORDER ══ -->
+  <div class="panel active" id="panel-submit">
+    <div class="page-title">
+      <h2>📝 提交新订单</h2>
+      <p>填写客户 PO 信息，附上订单截图/PDF，提交给财务及生产部审核。</p>
+    </div>
+    <div class="alert alert-success" id="submitSuccess"></div>
+    <div class="alert alert-error" id="submitError"></div>
+    <div class="alert alert-edit" id="editBanner" style="display:none;">
+      ✏️ 正在修改订单 <strong id="editingRef"></strong>，提交后会重新进入「已提交」状态重新审核。
+      <button class="btn-cancel" style="margin-left:10px;padding:4px 10px;" onclick="cancelEdit()">取消修改</button>
+    </div>
+
+    <div class="card">
+      <div class="card-title">基本信息</div>
+      <div class="row2">
+        <div class="field">
+          <label>销售员</label>
+          <div class="name-display" id="nameDisplay">—</div>
+        </div>
+        <div class="field">
+          <label>类型 Type <span class="req">*</span></label>
+          <select id="f_type">
+            <option value="MT">MT</option>
+            <option value="GT">GT</option>
+            <option value="IB">IB</option>
+          </select>
+        </div>
+      </div>
+      <div class="row2">
+        <div class="field">
+          <label>客户公司 Company <span class="req">*</span></label>
+          <input type="text" id="f_company" list="companyList" placeholder="e.g. AEON CO.">
+          <datalist id="companyList"></datalist>
+        </div>
+        <div class="field">
+          <label>门店 / 仓点 Outlet</label>
+          <input type="text" id="f_outlet" list="outletList" placeholder="e.g. BANDAR UTAMA">
+          <datalist id="outletList"></datalist>
+        </div>
+      </div>
+      <div class="row2">
+        <div class="field">
+          <label>客户 PO 编号</label>
+          <input type="text" id="f_po_number" placeholder="PO Number">
+        </div>
+        <div class="field">
+          <label>PO 日期</label>
+          <input type="date" id="f_po_date">
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">订单明细 SKU</div>
+      <div class="item-header">
+        <span>SKU</span><span>数量</span><span>单价 (选填)</span><span>小计</span><span></span>
+      </div>
+      <div id="itemRows"></div>
+      <button class="add-row-btn" onclick="addItemRow()">＋ 加一行 SKU</button>
+      <div class="order-total" id="orderTotalDisplay"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">附件 (图片 / PDF)</div>
+      <div class="file-drop" onclick="document.getElementById('f_files').click()">
+        <input type="file" id="f_files" multiple accept="image/*,.pdf" onchange="handleFilesPicked(this)">
+        📎 点击选择文件，或拍照上传 PO 截图 / PDF
+      </div>
+      <div class="file-list" id="fileList"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">备注</div>
+      <div class="field">
+        <textarea id="f_notes" placeholder="给财务 / 生产部的补充说明（选填）"></textarea>
+      </div>
+    </div>
+
+    <button class="btn-primary" id="submitBtn" onclick="submitOrder()">📤 提交订单</button>
+  </div>
+
+  <!-- ══ TAB 2: MY ORDERS ══ -->
+  <div class="panel" id="panel-mine">
+    <div class="page-title">
+      <h2>📋 我的订单</h2>
+      <p>查看每一张订单目前的状态，有留言会在这里显示。</p>
+    </div>
+    <div id="myOrdersList"><div class="loading">Loading…</div></div>
+  </div>
+
+</div>
+
+<script>
+// ══════════════════════════════════════════
+// CONFIG
+// ══════════════════════════════════════════
+const SUPABASE_URL = 'https://wjhgezvrxlhpexocfsea.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndqaGdlenZyeGxocGV4b2Nmc2VhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg1MDU4NzgsImV4cCI6MjA5NDA4MTg3OH0.jENcrgEDYDlSRUCqve-T6rxYRJfz-dnZQHnXpPLJ_RE';
+const H = { 'apikey': SUPABASE_KEY, 'Authorization': 'Bearer ' + SUPABASE_KEY, 'Content-Type': 'application/json' };
+const supa = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+function lsGet(key) {
+  const raw = localStorage.getItem(key);
+  if (!raw) return null;
+  try {
+    const item = JSON.parse(raw);
+    if (Date.now() > item.expiry) { localStorage.removeItem(key); return null; }
+    return item.value;
+  } catch { return null; }
+}
+
+const loggedInName = (lsGet('userName') || '').trim();
+
+let skuList = [];       // [{sku_name, sell_price}]
+let companyList = [];   // [name]
+let editingOrderId = null;
+let pendingFiles = [];  // File objects queued for upload on submit
+let myOrdersCache = []; // last loaded orders for this sales person
+
+// ══════════════════════════════════════════
+// INIT
+// ══════════════════════════════════════════
+window.addEventListener('load', async () => {
+  document.getElementById('nameDisplay').textContent = loggedInName || '(未登入，请先从首页登入)';
+  document.getElementById('f_po_date').value = new Date().toISOString().slice(0,10);
+  await Promise.all([loadSkus(), loadCompanies()]);
+  addItemRow();
+  if (loggedInName) loadMyOrders();
+});
+
+function switchTab(name, el) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById('panel-' + name).classList.add('active');
+  if (name === 'mine') loadMyOrders();
+}
+
+// ══════════════════════════════════════════
+// SKU / COMPANY MASTER DATA
+// ══════════════════════════════════════════
+async function loadSkus() {
+  try {
+    const res = await fetch(SUPABASE_URL + '/rest/v1/sample_skus?order=sort_order.asc,sku_name.asc', { headers: H });
+    const data = await res.json();
+    if (Array.isArray(data)) skuList = data.map(d => ({ sku_name: d.sku_name, sell_price: d.sell_price }));
+  } catch(e) { skuList = []; }
+}
+
+async function loadCompanies() {
+  try {
+    const res = await fetch(SUPABASE_URL + '/rest/v1/customers?order=name.asc&select=name', { headers: H });
+    const data = await res.json();
+    if (Array.isArray(data)) companyList = data.map(d => d.name);
+    document.getElementById('companyList').innerHTML = companyList.map(c => `<option value="${escH(c)}">`).join('');
+  } catch(e) { companyList = []; }
+}
+
+function skuOptions(selected) {
+  let opts = `<option value="">— 选 SKU —</option>`;
+  skuList.forEach(s => { opts += `<option value="${escH(s.sku_name)}" data-price="${s.sell_price??''}" ${s.sku_name===selected?'selected':''}>${escH(s.sku_name)}</option>`; });
+  opts += `<option value="__other__">其他…</option>`;
+  return opts;
+}
+
+// ══════════════════════════════════════════
+// ITEM ROWS
+// ══════════════════════════════════════════
+function addItemRow(skuVal, qtyVal, priceVal) {
+  const wrap = document.createElement('div');
+  wrap.className = 'item-row';
+  wrap.innerHTML = `
+    <select class="it-sku" onchange="handleSkuChange(this)">${skuOptions(skuVal||'')}</select>
+    <input type="number" class="it-qty" placeholder="数量" min="0" step="1" value="${qtyVal??''}" oninput="recalcTotal()">
+    <input type="number" class="it-price" placeholder="单价" min="0" step="0.01" value="${priceVal??''}" oninput="recalcTotal()">
+    <div class="line-total it-linetotal">—</div>
+    <button class="rm-btn" onclick="removeItemRow(this)">×</button>`;
+  document.getElementById('itemRows').appendChild(wrap);
+  if (skuVal) {
+    const sel = wrap.querySelector('.it-sku');
+    const opt = Array.from(sel.options).find(o=>o.value===skuVal);
+    if (!opt) handleSkuChange(sel, skuVal);
+    else if (priceVal===undefined || priceVal===null) autofillPrice(wrap);
+  }
+  recalcTotal();
+}
+
+function handleSkuChange(sel, forceVal) {
+  if (sel.value === '__other__') {
+    const input = document.createElement('input');
+    input.type = 'text'; input.className = 'it-sku'; input.placeholder = '输入 SKU 名称';
+    if (forceVal) input.value = forceVal;
+    sel.parentNode.replaceChild(input, sel);
+    recalcTotal();
+    return;
+  }
+  autofillPrice(sel.closest('.item-row'));
+  recalcTotal();
+}
+
+function autofillPrice(row) {
+  const sel = row.querySelector('.it-sku');
+  if (!sel || sel.tagName !== 'SELECT') return;
+  const priceInput = row.querySelector('.it-price');
+  if (priceInput.value) return; // don't override a value the user already typed
+  const opt = sel.options[sel.selectedIndex];
+  const p = opt ? opt.dataset.price : '';
+  if (p) priceInput.value = p;
+}
+
+function removeItemRow(btn) {
+  if (document.querySelectorAll('.item-row').length <= 1) { alert('至少需要一行 SKU。'); return; }
+  btn.closest('.item-row').remove();
+  recalcTotal();
+}
+
+function recalcTotal() {
+  let total = 0, hasPrice = false;
+  document.querySelectorAll('.item-row').forEach(row => {
+    const qty = parseFloat(row.querySelector('.it-qty')?.value) || 0;
+    const price = parseFloat(row.querySelector('.it-price')?.value) || 0;
+    const lt = row.querySelector('.it-linetotal');
+    if (row.querySelector('.it-price')?.value) {
+      hasPrice = true;
+      total += qty * price;
+      if (lt) lt.textContent = 'RM ' + (qty*price).toFixed(2);
+    } else if (lt) lt.textContent = '—';
+  });
+  document.getElementById('orderTotalDisplay').textContent = hasPrice ? ('订单总额 (估): RM ' + total.toFixed(2)) : '';
+}
+
+function getItems() {
+  const items = [];
+  document.querySelectorAll('.item-row').forEach(row => {
+    const skuEl = row.querySelector('.it-sku');
+    const sku = skuEl ? String(skuEl.value||'').trim() : '';
+    const qty = parseFloat(row.querySelector('.it-qty')?.value) || 0;
+    const price = row.querySelector('.it-price')?.value ? parseFloat(row.querySelector('.it-price').value) : null;
+    if (sku && sku !== '__other__' && qty > 0) {
+      items.push({ sku, ordered_qty: qty, unit_price: price, line_total: price!=null ? qty*price : null });
+    }
+  });
+  return items;
+}
+
+// ══════════════════════════════════════════
+// FILES
+// ══════════════════════════════════════════
+function handleFilesPicked(input) {
+  Array.from(input.files).forEach(f => pendingFiles.push(f));
+  input.value = '';
+  renderFileList();
+}
+function renderFileList() {
+  const el = document.getElementById('fileList');
+  el.innerHTML = pendingFiles.map((f,i) => `
+    <div class="file-chip">
+      <span>📎 ${escH(f.name)}</span>
+      <span class="rm-x" onclick="removePendingFile(${i})">移除</span>
+    </div>`).join('');
+}
+function removePendingFile(i) { pendingFiles.splice(i,1); renderFileList(); }
+
+function fileTypeOf(f) {
+  if (f.type.startsWith('image/')) return 'image';
+  if (f.type === 'application/pdf') return 'pdf';
+  return 'other';
+}
+
+async function uploadFilesForOrder(orderId) {
+  for (const f of pendingFiles) {
+    const safeName = f.name.replace(/[^A-Za-z0-9.\-]+/g,'_');
+    const path = `${orderId}/${Date.now()}_${safeName}`;
+    const { error: upErr } = await supa.storage.from('order-attachments').upload(path, f, { upsert:false });
+    if (upErr) { console.warn('upload failed', upErr); continue; }
+    const { data: urlData } = supa.storage.from('order-attachments').getPublicUrl(path);
+    await fetch(SUPABASE_URL + '/rest/v1/order_files', {
+      method: 'POST', headers: H,
+      body: JSON.stringify({ order_id: orderId, file_url: urlData.publicUrl, file_name: f.name, file_type: fileTypeOf(f), uploaded_by: loggedInName })
+    });
+  }
+  pendingFiles = [];
+  renderFileList();
+}
+
+// ══════════════════════════════════════════
+// SUBMIT / UPDATE
+// ══════════════════════════════════════════
+async function submitOrder() {
+  if (!loggedInName) { showAlert('submitError', '请先回首页登入后再提交订单。'); return; }
+
+  const company = document.getElementById('f_company').value.trim();
+  const outlet = document.getElementById('f_outlet').value.trim();
+  const type = document.getElementById('f_type').value;
+  const poNumber = document.getElementById('f_po_number').value.trim();
+  const poDate = document.getElementById('f_po_date').value || null;
+  const notes = document.getElementById('f_notes').value.trim();
+  const items = getItems();
+
+  let hasErr = false;
+  const companyEl = document.getElementById('f_company');
+  companyEl.classList.remove('err');
+  if (!company) { companyEl.classList.add('err'); hasErr = true; }
+  if (!items.length) { showAlert('submitError', '请至少填写一行 SKU + 数量。'); return; }
+  if (hasErr) { showAlert('submitError', '请填写客户公司。'); return; }
+
+  const btn = document.getElementById('submitBtn');
+  btn.disabled = true; btn.textContent = editingOrderId ? '重新提交中…' : '提交中…';
+  hideAlert('submitError');
+
+  const totalAmount = items.every(it => it.unit_price != null) ? items.reduce((s,it)=>s+it.line_total,0) : null;
+
+  try {
+    let orderId;
+    if (editingOrderId) {
+      orderId = editingOrderId;
+      await fetch(SUPABASE_URL + '/rest/v1/orders?id=eq.' + orderId, {
+        method: 'PATCH', headers: H,
+        body: JSON.stringify({
+          company, outlet, type, po_number: poNumber, po_date: poDate, notes,
+          status: 'submitted', updated_at: new Date().toISOString()
+        })
+      });
+      await fetch(SUPABASE_URL + '/rest/v1/order_items?order_id=eq.' + orderId, { method: 'DELETE', headers: H });
+    } else {
+      const res = await fetch(SUPABASE_URL + '/rest/v1/orders', {
+        method: 'POST', headers: { ...H, 'Prefer': 'return=representation' },
+        body: JSON.stringify({ company, outlet, type, sales_person: loggedInName, po_number: poNumber, po_date: poDate, notes, status: 'submitted' })
+      });
+      const created = await res.json();
+      if (!res.ok || !created || !created[0]) throw new Error((created && created.message) || '创建订单失败');
+      orderId = created[0].id;
+    }
+
+    const itemPayload = items.map(it => ({ order_id: orderId, sku: it.sku, ordered_qty: it.ordered_qty, unit_price: it.unit_price, line_total: it.line_total }));
+    await fetch(SUPABASE_URL + '/rest/v1/order_items', { method: 'POST', headers: H, body: JSON.stringify(itemPayload) });
+
+    await uploadFilesForOrder(orderId);
+
+    showAlert('submitSuccess', `✅ 订单 ORD-${String(orderId).padStart(5,'0')} 已${editingOrderId?'重新':''}提交！`);
+    cancelEdit();
+    resetForm();
+    loadMyOrders();
+  } catch(e) {
+    showAlert('submitError', '提交失败: ' + e.message);
+  }
+  btn.disabled = false; btn.innerHTML = '📤 提交订单';
+}
+
+function resetForm() {
+  document.getElementById('f_company').value = '';
+  document.getElementById('f_outlet').value = '';
+  document.getElementById('f_type').value = 'MT';
+  document.getElementById('f_po_number').value = '';
+  document.getElementById('f_po_date').value = new Date().toISOString().slice(0,10);
+  document.getElementById('f_notes').value = '';
+  document.getElementById('itemRows').innerHTML = '';
+  addItemRow();
+  pendingFiles = [];
+  renderFileList();
+}
+
+function cancelEdit() {
+  editingOrderId = null;
+  document.getElementById('editBanner').style.display = 'none';
+}
+
+// ══════════════════════════════════════════
+// MY ORDERS
+// ══════════════════════════════════════════
+async function loadMyOrders() {
+  if (!loggedInName) return;
+  const list = document.getElementById('myOrdersList');
+  list.innerHTML = '<div class="loading">Loading…</div>';
+  try {
+    const ordersRes = await fetch(SUPABASE_URL + '/rest/v1/orders?sales_person=eq.' + encodeURIComponent(loggedInName) + '&order=created_at.desc', { headers: H });
+    const orders = await ordersRes.json();
+    myOrdersCache = orders;
+    if (!orders.length) {
+      list.innerHTML = '<div class="empty"><div class="empty-icon">📭</div><p>还没有提交过订单。</p></div>';
+      return;
+    }
+    const ids = orders.map(o=>o.id).join(',');
+    const [itemsRes, msgsRes, filesRes] = await Promise.all([
+      fetch(SUPABASE_URL + '/rest/v1/order_items?order_id=in.(' + ids + ')', { headers: H }),
+      fetch(SUPABASE_URL + '/rest/v1/order_messages?order_id=in.(' + ids + ')&order=created_at.asc', { headers: H }),
+      fetch(SUPABASE_URL + '/rest/v1/order_files?order_id=in.(' + ids + ')', { headers: H }),
+    ]);
+    const items = await itemsRes.json();
+    const msgs = await msgsRes.json();
+    const files = await filesRes.json();
+
+    const byOrder = id => ({
+      items: items.filter(i=>i.order_id===id),
+      msgs: msgs.filter(m=>m.order_id===id),
+      files: files.filter(f=>f.order_id===id),
+    });
+
+    list.innerHTML = orders.map(o => renderOrderItem(o, byOrder(o.id))).join('');
+  } catch(e) {
+    list.innerHTML = '<div class="empty"><div class="empty-icon">❌</div><p>读取失败，请重试。</p></div>';
+  }
+}
+
+function renderOrderItem(o, { items, msgs, files }) {
+  const ref = 'ORD-' + String(o.id).padStart(5,'0');
+  const lastBlockMsg = o.status === 'blocked' ? [...msgs].reverse().find(m => m.author_role !== 'sales') : null;
+  return `
+    <div class="order-item" onclick="toggleOrderBody(this)">
+      <div class="order-item-top">
+        <div>
+          <div class="order-ref">${ref}</div>
+          <div class="order-company">${escH(o.company)}${o.outlet?' · '+escH(o.outlet):''}</div>
+          <div class="order-meta">${escH(o.type||'')} · PO ${escH(o.po_number||'—')} · ${escH(o.po_date||'')}</div>
+        </div>
+        <div>${statusBadge(o.status)}</div>
+      </div>
+      <div class="order-body">
+        ${lastBlockMsg ? `
+          <div class="block-banner">
+            <label>❌ 不可出货原因 (${roleLabel(lastBlockMsg.author_role)} · ${escH(lastBlockMsg.author_name)})</label>
+            <p>${escH(lastBlockMsg.body)}</p>
+          </div>` : ''}
+        <div class="detail-grid">
+          <div class="detail-item"><label>销售员</label><p>${escH(o.sales_person)}</p></div>
+          <div class="detail-item"><label>状态</label><p>${statusBadge(o.status)}</p></div>
+          ${o.invoice_number?`<div class="detail-item"><label>Invoice 编号</label><p>${escH(o.invoice_number)}</p></div>`:''}
+          ${o.invoice_date?`<div class="detail-item"><label>Invoice 日期</label><p>${escH(o.invoice_date)}</p></div>`:''}
+          ${o.notes?`<div class="detail-item" style="grid-column:1/-1"><label>备注</label><p>${escH(o.notes)}</p></div>`:''}
+          ${o.unfulfilled_amount!=null?`<div class="detail-item" style="grid-column:1/-1"><label>未出货金额</label><p style="color:var(--amber)">RM ${Number(o.unfulfilled_amount).toFixed(2)}</p></div>`:''}
+        </div>
+        <table class="prod-table">
+          <thead><tr><th>SKU</th><th>订购量</th><th>出货量</th><th>单价</th><th>小计</th></tr></thead>
+          <tbody>${items.map(it=>`<tr>
+            <td>${escH(it.sku)}</td><td>${escH(it.ordered_qty)}</td>
+            <td>${it.shipped_qty!=null?escH(it.shipped_qty):'—'}</td>
+            <td>${it.unit_price!=null?'RM '+Number(it.unit_price).toFixed(2):'—'}</td>
+            <td>${it.line_total!=null?'RM '+Number(it.line_total).toFixed(2):'—'}</td>
+          </tr>`).join('')}</tbody>
+        </table>
+        ${files.length?`<div class="sec-div">附件</div><div class="file-list">${files.map(f=>`
+          <div class="file-chip"><a href="${escH(f.file_url)}" target="_blank" rel="noopener">📎 ${escH(f.file_name)}</a></div>`).join('')}</div>`:''}
+        ${msgs.length?`<div class="sec-div">留言记录</div><div class="msg-thread">${msgs.map(renderMsg).join('')}</div>`:''}
+        <div class="reply-row">
+          <textarea id="reply-${o.id}" placeholder="回复留言…"></textarea>
+          <button class="btn-send" onclick="event.stopPropagation();sendSalesMessage(${o.id})">发送</button>
+        </div>
+        ${o.status==='blocked'?`<div class="action-row">
+          <button class="btn-outline" onclick="event.stopPropagation();startEdit(${o.id})">✏️ 修改后重新提交</button>
+        </div>`:''}
+      </div>
+    </div>`;
+}
+
+function renderMsg(m) {
+  return `<div class="msg msg-${m.author_role}">
+    <div class="msg-head">${roleLabel(m.author_role)} · ${escH(m.author_name)} · ${new Date(m.created_at).toLocaleString('en-MY',{month:'short',day:'2-digit',hour:'2-digit',minute:'2-digit'})}</div>
+    <div class="msg-body">${escH(m.body)}</div>
+  </div>`;
+}
+
+function roleLabel(r) { return { sales:'销售', finance:'财务', production:'生产部' }[r] || r; }
+
+async function sendSalesMessage(orderId) {
+  const ta = document.getElementById('reply-' + orderId);
+  const body = ta.value.trim();
+  if (!body) return;
+  ta.disabled = true;
+  try {
+    await fetch(SUPABASE_URL + '/rest/v1/order_messages', {
+      method: 'POST', headers: H,
+      body: JSON.stringify({ order_id: orderId, author_name: loggedInName, author_role: 'sales', body })
+    });
+    loadMyOrders();
+  } catch(e) { alert('发送失败: ' + e.message); ta.disabled = false; }
+}
+
+function startEdit(orderId) {
+  const o = myOrdersCache.find(x=>x.id===orderId);
+  if (!o) return;
+  editingOrderId = orderId;
+  document.getElementById('editingRef').textContent = 'ORD-' + String(orderId).padStart(5,'0');
+  document.getElementById('editBanner').style.display = 'block';
+  document.getElementById('f_company').value = o.company || '';
+  document.getElementById('f_outlet').value = o.outlet || '';
+  document.getElementById('f_type').value = o.type || 'MT';
+  document.getElementById('f_po_number').value = o.po_number || '';
+  document.getElementById('f_po_date').value = o.po_date || '';
+  document.getElementById('f_notes').value = o.notes || '';
+  fetch(SUPABASE_URL + '/rest/v1/order_items?order_id=eq.' + orderId, { headers: H })
+    .then(r=>r.json()).then(items => {
+      document.getElementById('itemRows').innerHTML = '';
+      if (items.length) items.forEach(it => addItemRow(it.sku, it.ordered_qty, it.unit_price));
+      else addItemRow();
+      recalcTotal();
+    });
+  document.querySelectorAll('.tab-btn')[0].click();
+  window.scrollTo({top:0, behavior:'smooth'});
+}
+
+function toggleOrderBody(el) { el.querySelector('.order-body').classList.toggle('open'); }
+
+// ══════════════════════════════════════════
+// UTILS
+// ══════════════════════════════════════════
+function statusBadge(s) {
+  const m = {
+    submitted: ['badge-submitted','已提交'],
+    in_review: ['badge-inreview','审核中'],
+    approved:  ['badge-approved','可出货'],
+    blocked:   ['badge-blocked','不可出货'],
+    shipped:   ['badge-shipped','已出货'],
+  };
+  const [c,t] = m[s] || ['badge-submitted', s];
+  return `<span class="badge ${c}">${t}</span>`;
+}
+function showAlert(id, msg) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.textContent = msg; el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 7000);
+}
+function hideAlert(id) { document.getElementById(id)?.classList.remove('show'); }
+function escH(s) {
+  return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+</script>
+</body>
+</html>

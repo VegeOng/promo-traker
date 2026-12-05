@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Order Review — MamaVege</title>
+<script src="/supabase.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#fafafa;--s1:#fff;--s2:#f3f4f6;
+  --b1:#e5e7eb;--b2:#d1d5db;
+  --t1:#111827;--t2:#4b5563;--t3:#9ca3af;
+  --green:#166534;--green2:#22c55e;--green-bg:#f0fdf4;--green-border:#bbf7d0;
+  --red:#dc2626;--red-bg:#fef2f2;--red-border:#fca5a5;
+  --amber:#d97706;--amber-bg:#fffbeb;--amber-border:#fde68a;
+  --blue:#1d4ed8;--blue-bg:#eff6ff;--blue-border:#bfdbfe;
+  --teal:#047857;--teal-bg:#ecfdf5;--teal-border:#a7f3d0;
+  --font:'Plus Jakarta Sans',sans-serif;--mono:'DM Mono',monospace;
+}
+body{background:var(--bg);color:var(--t1);font-family:var(--font);min-height:100vh;}
+
+.tab-bar{display:flex;background:var(--s1);border-bottom:1px solid var(--b1);padding:0 24px;overflow-x:auto;}
+.tab-btn{padding:12px 16px;font-size:13px;font-weight:600;color:var(--t3);border:none;background:none;cursor:pointer;border-bottom:2px solid transparent;transition:all .15s;font-family:var(--font);white-space:nowrap;}
+.tab-btn.active{color:var(--green);border-bottom-color:var(--green);}
+.tab-btn:hover:not(.active){color:var(--t2);}
+
+.main{max-width:820px;margin:0 auto;padding:28px 20px 60px;}
+.panel{display:none;}.panel.active{display:block;}
+
+.page-title{margin-bottom:24px;}
+.page-title h2{font-size:20px;font-weight:800;margin-bottom:4px;}
+.page-title p{font-size:13px;color:var(--t3);}
+
+.card{background:var(--s1);border:1px solid var(--b1);border-radius:14px;padding:20px;margin-bottom:16px;box-shadow:0 1px 3px rgba(0,0,0,.04);}
+.card-title{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--t3);margin-bottom:14px;display:flex;align-items:center;gap:8px;}
+.card-title::after{content:'';flex:1;height:1px;background:var(--b1);}
+
+.field{margin-bottom:14px;}
+.field:last-child{margin-bottom:0;}
+label{display:block;font-size:11px;font-weight:700;color:var(--t2);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px;}
+input,select,textarea{width:100%;padding:10px 12px;border:1.5px solid var(--b1);border-radius:10px;font-size:14px;font-family:var(--font);background:var(--s2);color:var(--t1);transition:all .2s;outline:none;appearance:none;}
+input:focus,select:focus,textarea:focus{border-color:var(--green);background:white;box-shadow:0 0 0 3px rgba(22,101,52,.06);}
+textarea{resize:vertical;min-height:70px;}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+@media(max-width:560px){.row2{grid-template-columns:1fr;}}
+
+.login-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;}
+@media(max-width:560px){.login-grid{grid-template-columns:1fr;}}
+.login-card{background:var(--s1);border:1.5px solid var(--b1);border-radius:14px;padding:22px;}
+.login-card h3{font-size:15px;font-weight:800;margin-bottom:4px;}
+.login-card p{font-size:12px;color:var(--t3);margin-bottom:14px;}
+
+.btn-primary{width:100%;padding:13px;background:var(--green);color:white;border:none;border-radius:10px;font-size:14px;font-weight:700;cursor:pointer;font-family:var(--font);transition:background .2s;}
+.btn-primary:hover{background:#14532d;}
+.btn-outline{padding:9px 16px;background:transparent;color:var(--green);border:1.5px solid var(--green);border-radius:10px;font-size:13px;font-weight:700;cursor:pointer;font-family:var(--font);transition:all .15s;}
+.btn-outline:hover{background:var(--green-bg);}
+.btn-cancel{padding:9px 16px;background:var(--s2);color:var(--t2);border:none;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer;font-family:var(--font);}
+.btn-send{padding:9px 16px;background:var(--green);color:white;border:none;border-radius:10px;font-size:13px;font-weight:700;cursor:pointer;font-family:var(--font);}
+.btn-send:hover{background:#14532d;}
+.btn-approve{padding:9px 18px;background:var(--green);color:white;border:none;border-radius:10px;font-size:13px;font-weight:700;cursor:pointer;font-family:var(--font);}
+.btn-approve:hover{background:#14532d;}
+.btn-reject{padding:9px 18px;background:var(--red);color:white;border:none;border-radius:10px;font-size:13px;font-weight:700;cursor:pointer;font-family:var(--font);}
+.btn-reject:hover{background:#b91c1c;}
+.btn-ship{padding:9px 18px;background:var(--teal);color:white;border:none;border-radius:10px;font-size:13px;font-weight:700;cursor:pointer;font-family:var(--font);}
+.btn-ship:hover{background:#065f46;}
+
+.alert{border-radius:10px;padding:14px 16px;font-size:13px;margin-bottom:16px;display:none;}
+.alert.show{display:block;}
+.alert-success{background:var(--green-bg);border:1px solid var(--green-border);color:var(--green);}
+.alert-error{background:var(--red-bg);border:1px solid var(--red-border);color:var(--red);}
+
+.badge{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:700;font-family:var(--mono);white-space:nowrap;}
+.badge-submitted{background:var(--s2);color:var(--t2);border:1px solid var(--b2);}
+.badge-inreview{background:var(--blue-bg);color:var(--blue);border:1px solid var(--blue-border);}
+.badge-approved{background:var(--green-bg);color:var(--green);border:1px solid var(--green-border);}
+.badge-blocked{background:var(--red-bg);color:var(--red);border:1px solid var(--red-border);}
+.badge-shipped{background:var(--teal-bg);color:var(--teal);border:1px solid var(--teal-border);}
+.badge-role{background:var(--green-bg);color:var(--green);border:1px solid var(--green-border);padding:4px 12px;border-radius:20px;font-size:12px;font-weight:700;}
+
+.order-item{background:var(--s1);border:1px solid var(--b1);border-radius:12px;padding:16px;margin-bottom:10px;box-shadow:0 1px 3px rgba(0,0,0,.04);cursor:pointer;transition:all .15s;}
+.order-item:hover{border-color:var(--b2);box-shadow:0 4px 12px rgba(0,0,0,.07);}
+.order-item-top{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px;gap:10px;}
+.order-ref{font-size:12px;font-family:var(--mono);color:var(--green);font-weight:700;}
+.order-company{font-size:14px;font-weight:700;color:var(--t1);margin-top:2px;}
+.order-meta{font-size:12px;color:var(--t3);margin-top:3px;}
+.order-body{display:none;margin-top:12px;padding-top:12px;border-top:1px solid var(--b1);cursor:default;}
+.order-body.open{display:block;}
+
+.detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;}
+@media(max-width:480px){.detail-grid{grid-template-columns:1fr;}}
+.detail-item label{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--t3);margin-bottom:3px;display:block;}
+.detail-item p{font-size:13px;color:var(--t1);font-weight:500;}
+
+.prod-table{width:100%;border-collapse:collapse;font-size:13px;margin-bottom:12px;border-radius:8px;overflow:hidden;border:1px solid var(--b1);}
+.prod-table th{background:var(--s2);padding:8px 12px;text-align:left;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--t3);}
+.prod-table td{padding:9px 12px;border-top:1px solid var(--b1);}
+.prod-table tr:first-child td{border-top:none;}
+.prod-table input.ship-qty{padding:5px 8px;font-size:12px;width:90px;}
+
+.file-chip{display:inline-flex;align-items:center;background:var(--s2);border:1px solid var(--b1);border-radius:8px;padding:7px 10px;font-size:12px;margin:0 6px 6px 0;}
+.file-chip a{color:var(--green);text-decoration:none;font-weight:600;}
+
+.msg-thread{display:flex;flex-direction:column;gap:8px;margin-bottom:12px;}
+.msg{padding:10px 12px;border-radius:10px;font-size:13px;max-width:92%;}
+.msg-sales{background:var(--green-bg);border:1px solid var(--green-border);align-self:flex-start;}
+.msg-finance{background:var(--blue-bg);border:1px solid var(--blue-border);align-self:flex-start;}
+.msg-production{background:var(--amber-bg);border:1px solid var(--amber-border);align-self:flex-start;}
+.msg-head{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--t3);margin-bottom:3px;}
+.msg-body{color:var(--t1);white-space:pre-wrap;}
+.reply-row{display:flex;gap:8px;align-items:flex-start;}
+.reply-row textarea{min-height:44px;}
+
+.action-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;}
+.ship-form{background:var(--teal-bg);border:1.5px solid var(--teal-border);border-radius:10px;padding:14px;margin-top:10px;}
+.ship-form .card-title{color:var(--teal);}
+.ship-form .card-title::after{background:var(--teal-border);}
+
+.empty{text-align:center;padding:40px 20px;color:var(--t3);}
+.empty-icon{font-size:40px;margin-bottom:10px;}
+.empty p{font-size:13px;}
+.loading{text-align:center;padding:30px;color:var(--t3);font-size:13px;}
+
+.sec-div{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--t3);margin:20px 0 10px;display:flex;align-items:center;gap:8px;}
+.sec-div::after{content:'';flex:1;height:1px;background:var(--b1);}
+
+.stats-row{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:20px;}
+@media(max-width:700px){.stats-row{grid-template-columns:repeat(2,1fr);}}
+.stat-card{background:var(--s1);border:1px solid var(--b1);border-radius:12px;padding:14px 16px;}
+.stat-label{font-size:10px;color:var(--t3);letter-spacing:.06em;text-transform:uppercase;margin-bottom:4px;font-family:var(--mono);}
+.stat-val{font-size:20px;font-weight:800;font-family:var(--mono);color:var(--green);}
+
+.filter-bar{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap;}
+.filter-bar select,.filter-bar input{width:auto;flex:1;min-width:120px;padding:8px 12px;font-size:13px;}
+
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:100;display:none;align-items:center;justify-content:center;padding:20px;}
+.modal-overlay.open{display:flex;}
+.modal{background:white;border-radius:16px;padding:24px;width:100%;max-width:420px;box-shadow:0 20px 60px rgba(0,0,0,.2);}
+.modal h3{font-size:16px;font-weight:800;margin-bottom:6px;}
+.modal p{font-size:13px;color:var(--t3);margin-bottom:16px;}
+.modal-actions{display:flex;gap:8px;margin-top:14px;justify-content:flex-end;}
+
+.mv-top{overflow:hidden}
+.mv-top-main{display:flex;justify-content:space-between;align-items:center;padding:12px 24px;background:#166534}
+.mv-top-left{display:flex;align-items:center;gap:12px}
+.mv-top-logo{height:34px;background:#fff;border-radius:8px;padding:3px 8px;display:flex;align-items:center;text-decoration:none}
+.mv-top-logo img{height:26px}
+.mv-top-sep{width:1px;height:24px;background:rgba(255,255,255,.2)}
+.mv-top-tool{color:#fff;font-size:14px;font-weight:700;letter-spacing:.3px}
+.mv-top-right{display:flex;align-items:center;gap:12px}
+.mv-top-back{color:rgba(255,255,255,.8);text-decoration:none;font-size:13px;font-weight:600}
+.mv-top-back:hover{color:#fff}
+.mv-top-btn{background:rgba(255,255,255,.12);border:none;color:rgba(255,255,255,.8);padding:5px 14px;border-radius:6px;font-size:12px;cursor:pointer;font-family:inherit}
+.mv-top-btn:hover{background:rgba(255,255,255,.2);color:#fff}
+.mv-top-sub{display:flex;justify-content:space-between;align-items:center;padding:5px 24px;background:#15532d;color:rgba(255,255,255,.6);font-size:11px}
+</style>
+</head>
+<body>
+
+<!-- BLOCK (不可出货) MODAL -->
+<div class="modal-overlay" id="blockModal">
+  <div class="modal">
+    <h3>❌ 标记不可出货</h3>
+    <p>请写明原因，销售员会看到这条留言。</p>
+    <textarea id="blockReason" placeholder="例如：库存不足，预计下周才能补货 / 客户信用额度已满…"></textarea>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeBlockModal()">取消</button>
+      <button class="btn-reject" onclick="confirmBlock()">确认不可出货</button>
+    </div>
+  </div>
+</div>
+
+<!-- HEADER -->
+<div class="mv-top">
+  <div class="mv-top-main">
+    <div class="mv-top-left">
+      <a href="index.html" class="mv-top-logo"><img src="Mamavege_Logo.png" alt="MamaVege"></a>
+      <div class="mv-top-sep"></div>
+      <span class="mv-top-tool">Order Review</span>
+    </div>
+    <div class="mv-top-right" id="topRightArea">
+      <a href="index.html" class="mv-top-back">← Hub</a>
+    </div>
+  </div>
+  <div class="mv-top-sub">
+    <span class="mv-top-date"></span>
+    <span>MamaVege Management Hub</span>
+  </div>
+</div>
+<script>document.querySelectorAll('.mv-top-date').forEach(e=>e.textContent=new Date().toLocaleDateString('en-MY',{weekday:'short',year:'numeric',month:'short',day:'numeric'}));</script>
+
+<!-- LOGIN GATE -->
+<div class="main" id="loginGate">
+  <div class="page-title">
+    <h2>🔒 财务 / 生产部登入</h2>
+    <p>审核密码跟 HQ 密码是分开的，请用财务或生产部各自的密码登入。</p>
+  </div>
+  <div class="alert alert-error" id="loginError"></div>
+  <div class="login-grid">
+    <div class="login-card">
+      <h3>💰 财务 Finance</h3>
+      <p>负责核对金额/额度，决定是否可出货。</p>
+      <div class="field"><label>你的名字</label><input type="text" id="financeName" placeholder="e.g. Lynn"></div>
+      <div class="field"><label>财务密码</label><input type="password" id="financePw" onkeydown="if(event.key==='Enter')doLogin('finance')"></div>
+      <button class="btn-primary" onclick="doLogin('finance')">以财务身份登入</button>
+    </div>
+    <div class="login-card">
+      <h3>🏭 生产部 Production</h3>
+      <p>负责核对库存/产能，决定是否可出货 + 填出货数量。</p>
+      <div class="field"><label>你的名字</label><input type="text" id="productionName" placeholder="e.g. Steve"></div>
+      <div class="field"><label>生产部密码</label><input type="password" id="productionPw" onkeydown="if(event.key==='Enter')doLogin('production')"></div>
+      <button class="btn-primary" onclick="doLogin('production')">以生产部身份登入</button>
+    </div>
+  </div>
+</div>
+
+<!-- APP (after login) -->
+<div id="appArea" style="display:none;">
+  <div class="tab-bar">
+    <button class="tab-btn active" onclick="switchTab('queue',this)">📥 待审核</button>
+    <button class="tab-btn" onclick="switchTab('ship',this)">🚚 待出货</button>
+    <button class="tab-btn" onclick="switchTab('all',this)">📜 全部订单</button>
+  </div>
+
+  <div class="main">
+
+    <div class="panel active" id="panel-queue">
+      <div class="page-title"><h2>📥 待审核</h2><p>已提交 / 审核中的订单，批准或标记不可出货。</p></div>
+      <div class="alert alert-success" id="queueSuccess"></div>
+      <div class="alert alert-error" id="queueError"></div>
+      <div id="queueList"><div class="loading">Loading…</div></div>
+    </div>
+
+    <div class="panel" id="panel-ship">
+      <div class="page-title"><h2>🚚 待出货</h2><p>已批准可出货的订单，填实际出货数量 + Invoice 后确认出货。</p></div>
+      <div class="alert alert-success" id="shipSuccess"></div>
+      <div class="alert alert-error" id="shipError"></div>
+      <div id="shipList"><div class="loading">Loading…</div></div>
+    </div>
+
+    <div class="panel" id="panel-all">
+      <div class="page-title"><h2>📜 全部订单</h2><p>所有状态的订单记录。</p></div>
+      <div class="stats-row" id="allStats"></div>
+      <div class="filter-bar">
+        <select id="filterStatus" onchange="renderAllList()">
+          <option value="">全部状态</option>
+          <option value="submitted">已提交</option>
+          <option value="in_review">审核中</option>
+          <option value="approved">可出货</option>
+          <option value="blocked">不可出货</option>
+          <option value="shipped">已出货</option>
+        </select>
+        <input type="text" id="filterSearch" placeholder="搜索公司/销售员/PO编号…" oninput="renderAllList()">
+      </div>
+      <div id="allList"><div class="loading">Loading…</div></div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ══════════════════════════════════════════
+// CONFIG
+// ══════════════════════════════════════════
+const SUPABASE_URL = 'https://wjhgezvrxlhpexocfsea.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndqaGdlenZyeGxocGV4b2Nmc2VhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg1MDU4NzgsImV4cCI6MjA5NDA4MTg3OH0.jENcrgEDYDlSRUCqve-T6rxYRJfz-dnZQHnXpPLJ_RE';
+const H = { 'apikey': SUPABASE_KEY, 'Authorization': 'Bearer ' + SUPABASE_KEY, 'Content-Type': 'application/json' };
+
+let reviewRole = sessionStorage.getItem('order_review_role') || '';
+let reviewName = sessionStorage.getItem('order_review_name') || '';
+let allOrdersCache = [];
+let pendingBlockOrderId = null;
+
+// ══════════════════════════════════════════
+// LOGIN
+// ══════════════════════════════════════════
+async function doLogin(role) {
+  const name = document.getElementById(role+'Name').value.trim();
+  const pw = document.getElementById(role+'Pw').value;
+  if (!name) { showAlert('loginError', '请输入你的名字。'); return; }
+  if (!pw) { showAlert('loginError', '请输入密码。'); return; }
+  try {
+    const res = await fetch(SUPABASE_URL + '/rest/v1/settings?key=eq.order_' + role + '_password&select=value', { headers: H });
+    const data = await res.json();
+    if (!data.length || data[0].value !== pw) { showAlert('loginError', '密码错误。'); return; }
+    reviewRole = role; reviewName = name;
+    sessionStorage.setItem('order_review_role', role);
+    sessionStorage.setItem('order_review_name', name);
+    enterApp();
+  } catch(e) { showAlert('loginError', '连接失败: ' + e.message); }
+}
+
+function logout() {
+  sessionStorage.removeItem('order_review_role');
+  sessionStorage.removeItem('order_review_name');
+  location.reload();
+}
+
+function enterApp() {
+  document.getElementById('loginGate').style.display = 'none';
+  document.getElementById('appArea').style.display = 'block';
+  document.getElementById('topRightArea').innerHTML = `
+    <span class="badge-role">${roleLabel(reviewRole)} · ${escH(reviewName)}</span>
+    <button class="mv-top-btn" onclick="logout()">登出</button>`;
+  loadQueue(); loadShip();
+}
+
+window.addEventListener('load', () => { if (reviewRole && reviewName) enterApp(); });
+
+function switchTab(name, el) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById('panel-' + name).classList.add('active');
+  if (name === 'queue') loadQueue();
+  if (name === 'ship') loadShip();
+  if (name === 'all') loadAll();
+}
+
+// ══════════════════════════════════════════
+// DATA LOADING (shared helper)
+// ══════════════════════════════════════════
+async function fetchOrdersWithDetails(filterQS) {
+  const ordersRes = await fetch(SUPABASE_URL + '/rest/v1/orders?' + filterQS, { headers: H });
+  const orders = await ordersRes.json();
+  if (!orders.length) return { orders, items: [], msgs: [], files: [] };
+  const ids = orders.map(o=>o.id).join(',');
+  const [itemsRes, msgsRes, filesRes] = await Promise.all([
+    fetch(SUPABASE_URL + '/rest/v1/order_items?order_id=in.(' + ids + ')', { headers: H }),
+    fetch(SUPABASE_URL + '/rest/v1/order_messages?order_id=in.(' + ids + ')&order=created_at.asc', { headers: H }),
+    fetch(SUPABASE_URL + '/rest/v1/order_files?order_id=in.(' + ids + ')', { headers: H }),
+  ]);
+  return { orders, items: await itemsRes.json(), msgs: await msgsRes.json(), files: await filesRes.json() };
+}
+function byOrderFactory(items, msgs, files) {
+  return id => ({ items: items.filter(i=>i.order_id===id), msgs: msgs.filter(m=>m.order_id===id), files: files.filter(f=>f.order_id===id) });
+}
+
+// ══════════════════════════════════════════
+// QUEUE (待审核)
+// ══════════════════════════════════════════
+async function loadQueue() {
+  const list = document.getElementById('queueList');
+  list.innerHTML = '<div class="loading">Loading…</div>';
+  try {
+    const { orders, items, msgs, files } = await fetchOrdersWithDetails('status=in.(submitted,in_review)&order=created_at.asc');
+    if (!orders.length) { list.innerHTML = '<div class="empty"><div class="empty-icon">🎉</div><p>没有待审核的订单。</p></div>'; return; }
+    const byOrder = byOrderFactory(items, msgs, files);
+    list.innerHTML = orders.map(o => renderOrderItem(o, byOrder(o.id))).join('');
+    orders.filter(o=>o.status==='submitted').forEach(o => claimInReview(o.id));
+  } catch(e) {
+    list.innerHTML = '<div class="empty"><div class="empty-icon">❌</div><p>读取失败。</p></div>';
+  }
+}
+function claimInReview(orderId) {
+  fetch(SUPABASE_URL + '/rest/v1/orders?id=eq.' + orderId, {
+    method: 'PATCH', headers: H, body: JSON.stringify({ status: 'in_review' })
+  }).catch(()=>{});
+}
+
+// ══════════════════════════════════════════
+// SHIP (待出货)
+// ══════════════════════════════════════════
+async function loadShip() {
+  const list = document.getElementById('shipList');
+  list.innerHTML = '<div class="loading">Loading…</div>';
+  try {
+    const { orders, items, msgs, files } = await fetchOrdersWithDetails('status=eq.approved&order=created_at.asc');
+    if (!orders.length) { list.innerHTML = '<div class="empty"><div class="empty-icon">📭</div><p>没有待出货的订单。</p></div>'; return; }
+    const byOrder = byOrderFactory(items, msgs, files);
+    list.innerHTML = orders.map(o => renderOrderItem(o, byOrder(o.id))).join('');
+  } catch(e) {
+    list.innerHTML = '<div class="empty"><div class="empty-icon">❌</div><p>读取失败。</p></div>';
+  }
+}
+
+// ══════════════════════════════════════════
+// ALL ORDERS
+// ══════════════════════════════════════════
+async function loadAll() {
+  const list = document.getElementById('allList');
+  list.innerHTML = '<div class="loading">Loading…</div>';
+  try {
+    const { orders, items, msgs, files } = await fetchOrdersWithDetails('order=created_at.desc');
+    allOrdersCache = { orders, items, msgs, files };
+    renderAllStats();
+    renderAllList();
+  } catch(e) {
+    list.innerHTML = '<div class="empty"><div class="empty-icon">❌</div><p>读取失败。</p></div>';
+  }
+}
+function renderAllStats() {
+  const { orders } = allOrdersCache;
+  const counts = { submitted:0, in_review:0, approved:0, blocked:0, shipped:0 };
+  orders.forEach(o => { if (counts[o.status]!=null) counts[o.status]++; });
+  document.getElementById('allStats').innerHTML = `
+    <div class="stat-card"><div class="stat-label">已提交</div><div class="stat-val">${counts.submitted}</div></div>
+    <div class="stat-card"><div class="stat-label">审核中</div><div class="stat-val" style="color:var(--blue)">${counts.in_review}</div></div>
+    <div class="stat-card"><div class="stat-label">可出货</div><div class="stat-val">${counts.approved}</div></div>
+    <div class="stat-card"><div class="stat-label">不可出货</div><div class="stat-val" style="color:var(--red)">${counts.blocked}</div></div>
+    <div class="stat-card"><div class="stat-label">已出货</div><div class="stat-val" style="color:var(--teal)">${counts.shipped}</div></div>`;
+}
+function renderAllList() {
+  if (!allOrdersCache.orders) return;
+  const { orders, items, msgs, files } = allOrdersCache;
+  const sf = document.getElementById('filterStatus').value;
+  const kw = document.getElementById('filterSearch').value.toLowerCase();
+  let data = orders;
+  if (sf) data = data.filter(o => o.status === sf);
+  if (kw) data = data.filter(o =>
+    (o.company||'').toLowerCase().includes(kw) ||
+    (o.sales_person||'').toLowerCase().includes(kw) ||
+    (o.po_number||'').toLowerCase().includes(kw)
+  );
+  const list = document.getElementById('allList');
+  if (!data.length) { list.innerHTML = '<div class="empty"><div class="empty-icon">📭</div><p>没有符合的订单。</p></div>'; return; }
+  const byOrder = byOrderFactory(items, msgs, files);
+  list.innerHTML = data.map(o => renderOrderItem(o, byOrder(o.id))).join('');
+}
+
+// ══════════════════════════════════════════
+// RENDER ORDER ITEM
+// ══════════════════════════════════════════
+function renderOrderItem(o, { items, msgs, files }) {
+  const ref = 'ORD-' + String(o.id).padStart(5,'0');
+  const canDecide = (o.status === 'submitted' || o.status === 'in_review');
+  const canShip = o.status === 'approved';
+  return `
+    <div class="order-item" onclick="toggleOrderBody(this)">
+      <div class="order-item-top">
+        <div>
+          <div class="order-ref">${ref}</div>
+          <div class="order-company">${escH(o.company)}${o.outlet?' · '+escH(o.outlet):''}</div>
+          <div class="order-meta">${escH(o.sales_person)} · ${escH(o.type||'')} · PO ${escH(o.po_number||'—')} · ${escH(o.po_date||'')}</div>
+        </div>
+        <div>${statusBadge(o.status)}</div>
+      </div>
+      <div class="order-body">
+        <div class="detail-grid">
+          <div class="detail-item"><label>销售员</label><p>${escH(o.sales_person)}</p></div>
+          <div class="detail-item"><label>提交时间</label><p>${new Date(o.created_at).toLocaleString('en-MY',{month:'short',day:'2-digit',hour:'2-digit',minute:'2-digit'})}</p></div>
+          ${o.notes?`<div class="detail-item" style="grid-column:1/-1"><label>销售员备注</label><p>${escH(o.notes)}</p></div>`:''}
+          ${o.invoice_number?`<div class="detail-item"><label>Invoice 编号</label><p>${escH(o.invoice_number)}</p></div>`:''}
+          ${o.invoice_date?`<div class="detail-item"><label>Invoice 日期</label><p>${escH(o.invoice_date)}</p></div>`:''}
+          ${o.unfulfilled_amount!=null?`<div class="detail-item" style="grid-column:1/-1"><label>未出货金额</label><p style="color:var(--amber)">RM ${Number(o.unfulfilled_amount).toFixed(2)}</p></div>`:''}
+        </div>
+        <table class="prod-table" id="itemtable-${o.id}">
+          <thead><tr><th>SKU</th><th>订购量</th><th>${canShip?'实际出货量':'出货量'}</th><th>单价</th><th>小计</th></tr></thead>
+          <tbody>${items.map(it=>`<tr data-item-id="${it.id}">
+            <td>${escH(it.sku)}</td><td>${escH(it.ordered_qty)}</td>
+            <td>${canShip?`<input type="number" class="ship-qty" min="0" value="${it.ordered_qty}">`:(it.shipped_qty!=null?escH(it.shipped_qty):'—')}</td>
+            <td>${it.unit_price!=null?'RM '+Number(it.unit_price).toFixed(2):'—'}</td>
+            <td>${it.line_total!=null?'RM '+Number(it.line_total).toFixed(2):'—'}</td>
+          </tr>`).join('')}</tbody>
+        </table>
+        ${files.length?`<div class="sec-div">附件</div><div>${files.map(f=>`
+          <span class="file-chip"><a href="${escH(f.file_url)}" target="_blank" rel="noopener">📎 ${escH(f.file_name)}</a></span>`).join('')}</div>`:''}
+        ${msgs.length?`<div class="sec-div">留言记录</div><div class="msg-thread">${msgs.map(renderMsg).join('')}</div>`:''}
+        <div class="reply-row">
+          <textarea id="reply-${o.id}" placeholder="留言…"></textarea>
+          <button class="btn-send" onclick="event.stopPropagation();sendReviewMessage(${o.id})">发送</button>
+        </div>
+        ${canDecide?`<div class="action-row">
+          <button class="btn-approve" onclick="event.stopPropagation();approveOrder(${o.id})">✅ 可出货</button>
+          <button class="btn-reject" onclick="event.stopPropagation();openBlockModal(${o.id})">❌ 不可出货</button>
+        </div>`:''}
+        ${canShip?`<div class="ship-form" onclick="event.stopPropagation()">
+          <div class="card-title">出货信息</div>
+          <div class="row2">
+            <div class="field"><label>Invoice 编号</label><input type="text" id="invno-${o.id}" placeholder="INV-xxxxx"></div>
+            <div class="field"><label>Invoice 日期</label><input type="date" id="invdate-${o.id}" value="${new Date().toISOString().slice(0,10)}"></div>
+          </div>
+          <button class="btn-ship" onclick="confirmShip(${o.id})">🚚 确认已出货</button>
+        </div>`:''}
+      </div>
+    </div>`;
+}
+
+function renderMsg(m) {
+  return `<div class="msg msg-${m.author_role}">
+    <div class="msg-head">${roleLabel(m.author_role)} · ${escH(m.author_name)} · ${new Date(m.created_at).toLocaleString('en-MY',{month:'short',day:'2-digit',hour:'2-digit',minute:'2-digit'})}</div>
+    <div class="msg-body">${escH(m.body)}</div>
+  </div>`;
+}
+function roleLabel(r) { return { sales:'销售', finance:'财务', production:'生产部' }[r] || r; }
+function toggleOrderBody(el) { el.querySelector('.order-body').classList.toggle('open'); }
+
+// ══════════════════════════════════════════
+// ACTIONS
+// ══════════════════════════════════════════
+async function sendReviewMessage(orderId) {
+  const ta = document.getElementById('reply-' + orderId);
+  const body = ta.value.trim();
+  if (!body) return;
+  ta.disabled = true;
+  try {
+    await fetch(SUPABASE_URL + '/rest/v1/order_messages', {
+      method: 'POST', headers: H,
+      body: JSON.stringify({ order_id: orderId, author_name: reviewName, author_role: reviewRole, body })
+    });
+    refreshActiveTab();
+  } catch(e) { alert('发送失败: ' + e.message); ta.disabled = false; }
+}
+
+async function approveOrder(orderId) {
+  if (!confirm('确认批准这张订单可以出货？')) return;
+  try {
+    await fetch(SUPABASE_URL + '/rest/v1/orders?id=eq.' + orderId, {
+      method: 'PATCH', headers: H,
+      body: JSON.stringify({ status: 'approved', reviewed_by: reviewName, reviewed_role: reviewRole, reviewed_at: new Date().toISOString() })
+    });
+    await fetch(SUPABASE_URL + '/rest/v1/order_messages', {
+      method: 'POST', headers: H,
+      body: JSON.stringify({ order_id: orderId, author_name: reviewName, author_role: reviewRole, body: '✅ 已批准，可以出货。' })
+    });
+    showAlert('queueSuccess', `✅ 订单 ORD-${String(orderId).padStart(5,'0')} 已批准。`);
+    refreshActiveTab();
+  } catch(e) { showAlert('queueError', '操作失败: ' + e.message); }
+}
+
+function openBlockModal(orderId) {
+  pendingBlockOrderId = orderId;
+  document.getElementById('blockReason').value = '';
+  document.getElementById('blockModal').classList.add('open');
+}
+function closeBlockModal() {
+  document.getElementById('blockModal').classList.remove('open');
+  pendingBlockOrderId = null;
+}
+async function confirmBlock() {
+  const reason = document.getElementById('blockReason').value.trim();
+  if (!reason) { alert('请填写不可出货的原因。'); return; }
+  const orderId = pendingBlockOrderId;
+  closeBlockModal();
+  try {
+    await fetch(SUPABASE_URL + '/rest/v1/orders?id=eq.' + orderId, {
+      method: 'PATCH', headers: H,
+      body: JSON.stringify({ status: 'blocked', reviewed_by: reviewName, reviewed_role: reviewRole, reviewed_at: new Date().toISOString() })
+    });
+    await fetch(SUPABASE_URL + '/rest/v1/order_messages', {
+      method: 'POST', headers: H,
+      body: JSON.stringify({ order_id: orderId, author_name: reviewName, author_role: reviewRole, body: reason })
+    });
+    showAlert('queueSuccess', `❌ 订单 ORD-${String(orderId).padStart(5,'0')} 已标记不可出货。`);
+    refreshActiveTab();
+  } catch(e) { showAlert('queueError', '操作失败: ' + e.message); }
+}
+
+async function confirmShip(orderId) {
+  const invNo = document.getElementById('invno-' + orderId).value.trim();
+  const invDate = document.getElementById('invdate-' + orderId).value;
+  if (!invNo) { alert('请填写 Invoice 编号。'); return; }
+  const rows = document.querySelectorAll('#itemtable-' + orderId + ' tbody tr');
+  const updates = [];
+  let unfulfilled = 0;
+  for (const row of rows) {
+    const itemId = row.dataset.itemId;
+    const shippedInput = row.querySelector('.ship-qty');
+    const shippedQty = parseFloat(shippedInput.value) || 0;
+    updates.push({ itemId, shippedQty });
+  }
+  try {
+    for (const u of updates) {
+      await fetch(SUPABASE_URL + '/rest/v1/order_items?id=eq.' + u.itemId, {
+        method: 'PATCH', headers: H, body: JSON.stringify({ shipped_qty: u.shippedQty })
+      });
+    }
+    const itemsRes = await fetch(SUPABASE_URL + '/rest/v1/order_items?order_id=eq.' + orderId, { headers: H });
+    const freshItems = await itemsRes.json();
+    freshItems.forEach(it => {
+      if (it.unit_price != null) {
+        const gap = Math.max(0, (it.ordered_qty||0) - (it.shipped_qty||0));
+        unfulfilled += gap * it.unit_price;
+      }
+    });
+    await fetch(SUPABASE_URL + '/rest/v1/orders?id=eq.' + orderId, {
+      method: 'PATCH', headers: H,
+      body: JSON.stringify({
+        status: 'shipped', invoice_number: invNo, invoice_date: invDate || null,
+        shipped_by: reviewName, shipped_at: new Date().toISOString(),
+        unfulfilled_amount: unfulfilled
+      })
+    });
+    await fetch(SUPABASE_URL + '/rest/v1/order_messages', {
+      method: 'POST', headers: H,
+      body: JSON.stringify({ order_id: orderId, author_name: reviewName, author_role: reviewRole, body: `🚚 已出货 (Invoice ${invNo})` })
+    });
+    showAlert('shipSuccess', `🚚 订单 ORD-${String(orderId).padStart(5,'0')} 已确认出货。`);
+    refreshActiveTab();
+  } catch(e) { showAlert('shipError', '操作失败: ' + e.message); }
+}
+
+function refreshActiveTab() {
+  const active = document.querySelector('.tab-btn.active')?.textContent || '';
+  loadQueue(); loadShip();
+  if (document.getElementById('panel-all').classList.contains('active')) loadAll();
+}
+
+// ══════════════════════════════════════════
+// UTILS
+// ══════════════════════════════════════════
+function statusBadge(s) {
+  const m = {
+    submitted: ['badge-submitted','已提交'],
+    in_review: ['badge-inreview','审核中'],
+    approved:  ['badge-approved','可出货'],
+    blocked:   ['badge-blocked','不可出货'],
+    shipped:   ['badge-shipped','已出货'],
+  };
+  const [c,t] = m[s] || ['badge-submitted', s];
+  return `<span class="badge ${c}">${t}</span>`;
+}
+function showAlert(id, msg) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.textContent = msg; el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 7000);
+}
+function escH(s) {
+  return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+</script>
+</body>
+</html>
