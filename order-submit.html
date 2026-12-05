@@ -437,7 +437,7 @@ function skuOptions(selected) {
 // ══════════════════════════════════════════
 // ITEM ROWS
 // ══════════════════════════════════════════
-function addItemRow(skuVal, qtyVal, priceVal) {
+function addItemRow(skuVal, qtyVal, priceVal, skipAutofillPrice) {
   const wrap = document.createElement('div');
   wrap.className = 'item-row';
   wrap.innerHTML = `
@@ -451,7 +451,9 @@ function addItemRow(skuVal, qtyVal, priceVal) {
     const sel = wrap.querySelector('.it-sku');
     const opt = Array.from(sel.options).find(o=>o.value===skuVal);
     if (!opt) handleSkuChange(sel, skuVal);
-    else if (priceVal===undefined || priceVal===null) autofillPrice(wrap);
+    // 从 PO 读出来的订单行绝不套用我们自己的目录价当默认值 —— 每张 PO 的单价都不一样，
+    // 读不到就留空让人自己填，不能悄悄顶一个可能不对的价格上去。
+    else if (!skipAutofillPrice && (priceVal===undefined || priceVal===null)) autofillPrice(wrap);
   }
   recalcTotal();
 }
@@ -583,7 +585,7 @@ function applyParsedSingle(data) {
   if (data.type) document.getElementById('f_type').value = data.type;
   if (Array.isArray(data.items) && data.items.length) {
     document.getElementById('itemRows').innerHTML = '';
-    data.items.forEach(it => addItemRow(it.matched_sku || it.raw_label || '⚠️ 请手动选择 SKU', it.qty || '', it.unit_price ?? null));
+    data.items.forEach(it => addItemRow(it.matched_sku || it.raw_label || '⚠️ 请手动选择 SKU', it.qty || '', it.unit_price ?? null, true));
     recalcTotal();
   }
 }
