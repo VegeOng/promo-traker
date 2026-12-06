@@ -634,6 +634,9 @@ function showAlert(id, msg) {
   const el = document.getElementById(id);
   if (!el) return;
   el.textContent = msg; el.classList.add('show');
+  // 操作的那张订单卡片批准/出货后会直接从列表消失，这条确认消息又在面板最上面——
+  // 财务/生产部如果已经滚到下面点，看不到任何反应。滚过去让他们一定看得到。
+  el.scrollIntoView({ block: 'center', behavior: 'smooth' });
   setTimeout(() => el.classList.remove('show'), 7000);
 }
 function escH(s) {
