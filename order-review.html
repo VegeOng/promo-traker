@@ -337,6 +337,19 @@ function switchTab(name, el) {
   if (name === 'all') loadAll();
 }
 
+// 同一张订单可能同时出现在好几个分页（比如「全部订单」跟其他分页都有它），
+// 每张卡片里的 input/button 都是用 order id 当 id，分页切来切去如果不清掉旧的，
+// 就会撞号——getElementById 抓到的可能是看不见的那一份，表单填了跟没填一样。
+// 所以每次载入一个分页的列表，先把其他分页的列表清空，同一时间只留一份。
+function clearOtherListPanels(exceptListId) {
+  ['queueList', 'shipList', 'allList'].forEach(id => {
+    if (id !== exceptListId) {
+      const el = document.getElementById(id);
+      if (el) el.innerHTML = '';
+    }
+  });
+}
+
 // ══════════════════════════════════════════
 // DATA LOADING (shared helper)
 // ══════════════════════════════════════════
@@ -360,6 +373,7 @@ function byOrderFactory(items, msgs, files) {
 // QUEUE (待审核)
 // ══════════════════════════════════════════
 async function loadQueue() {
+  clearOtherListPanels('queueList');
   const list = document.getElementById('queueList');
   list.innerHTML = '<div class="loading">Loading…</div>';
   try {
@@ -383,6 +397,7 @@ function claimInReview(orderId) {
 // SHIP (待出货)
 // ══════════════════════════════════════════
 async function loadShip() {
+  clearOtherListPanels('shipList');
   const list = document.getElementById('shipList');
   list.innerHTML = '<div class="loading">Loading…</div>';
   try {
@@ -399,6 +414,7 @@ async function loadShip() {
 // ALL ORDERS
 // ══════════════════════════════════════════
 async function loadAll() {
+  clearOtherListPanels('allList');
   const list = document.getElementById('allList');
   list.innerHTML = '<div class="loading">Loading…</div>';
   try {
