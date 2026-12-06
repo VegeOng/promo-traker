@@ -105,6 +105,7 @@ textarea{resize:vertical;min-height:70px;}
 .stage-stamp{font-size:11px;font-weight:700;padding:4px 10px;border-radius:20px;white-space:nowrap;}
 .stamp-finance{background:var(--blue-bg);color:var(--blue);border:1px solid var(--blue-border);}
 .stamp-production{background:var(--amber-bg);color:var(--amber);border:1px solid var(--amber-border);}
+.new-msg-badge{display:inline-block;background:var(--red);color:white;font-size:10px;font-weight:700;padding:2px 8px;border-radius:20px;margin-left:6px;vertical-align:middle;white-space:nowrap;}
 
 .order-item{background:var(--s1);border:1px solid var(--b1);border-radius:12px;padding:16px;margin-bottom:10px;box-shadow:0 1px 3px rgba(0,0,0,.04);cursor:pointer;transition:all .15s;}
 .order-item:hover{border-color:var(--b2);box-shadow:0 4px 12px rgba(0,0,0,.07);}
@@ -909,11 +910,13 @@ async function loadMyOrders() {
 function renderOrderItem(o, { items, msgs, files }) {
   const ref = 'ORD-' + String(o.id).padStart(5,'0');
   const lastBlockMsg = o.status === 'blocked' ? [...msgs].reverse().find(m => m.author_role !== 'sales') : null;
+  // 最后一条留言不是自己(销售)留的 = 对方在等你回
+  const needsReply = msgs.length && msgs[msgs.length-1].author_role !== 'sales';
   return `
     <div class="order-item" onclick="toggleOrderBody(this)">
       <div class="order-item-top">
         <div>
-          <div class="order-ref">${ref}</div>
+          <div class="order-ref">${ref}${needsReply?' <span class="new-msg-badge">💬 有新留言待回复</span>':''}</div>
           <div class="order-company">${escH(o.company)}${o.outlet?' · '+escH(o.outlet):''}</div>
           <div class="order-meta">${escH(o.type||'')} · PO ${escH(o.po_number||'—')} · ${escH(o.po_date||'')}</div>
         </div>
