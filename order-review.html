@@ -226,7 +226,7 @@ textarea{resize:vertical;min-height:70px;}
   <div class="main">
 
     <div class="panel active" id="panel-queue">
-      <div class="page-title"><h2>📥 待审核</h2><p>已提交 / 审核中的订单，批准或标记不可出货。</p></div>
+      <div class="page-title"><h2>📥 待审核</h2><p>已提交 / 审核中 / 不可出货的订单，批准或标记不可出货；不可出货的订单如果情况解决了，也能在这里直接改成可出货。</p></div>
       <div class="alert alert-success" id="queueSuccess"></div>
       <div class="alert alert-error" id="queueError"></div>
       <div id="queueList"><div class="loading">Loading…</div></div>
@@ -344,7 +344,7 @@ async function loadQueue() {
   const list = document.getElementById('queueList');
   list.innerHTML = '<div class="loading">Loading…</div>';
   try {
-    const { orders, items, msgs, files } = await fetchOrdersWithDetails('status=in.(submitted,in_review)&order=created_at.asc');
+    const { orders, items, msgs, files } = await fetchOrdersWithDetails('status=in.(submitted,in_review,blocked)&order=created_at.asc');
     if (!orders.length) { list.innerHTML = '<div class="empty"><div class="empty-icon">🎉</div><p>没有待审核的订单。</p></div>'; return; }
     const byOrder = byOrderFactory(items, msgs, files);
     list.innerHTML = orders.map(o => renderOrderItem(o, byOrder(o.id))).join('');
@@ -424,7 +424,7 @@ function renderAllList() {
 // ══════════════════════════════════════════
 function renderOrderItem(o, { items, msgs, files }) {
   const ref = 'ORD-' + String(o.id).padStart(5,'0');
-  const canDecide = (o.status === 'submitted' || o.status === 'in_review');
+  const canDecide = (o.status === 'submitted' || o.status === 'in_review' || o.status === 'blocked');
   const canShip = o.status === 'approved';
   return `
     <div class="order-item" onclick="toggleOrderBody(this)">
