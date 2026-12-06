@@ -939,6 +939,7 @@ function renderOrderItem(o, { items, msgs, files }) {
           <div class="detail-item"><label>状态</label><p>${statusBadge(o.status)}</p></div>
           ${o.invoice_number?`<div class="detail-item"><label>Invoice 编号</label><p>${escH(o.invoice_number)}</p></div>`:''}
           ${o.invoice_date?`<div class="detail-item"><label>Invoice 日期</label><p>${escH(o.invoice_date)}</p></div>`:''}
+          ${o.shipping_method?`<div class="detail-item"><label>运输方式</label><p>${escH(o.shipping_method)}</p></div>`:''}
           ${o.notes?`<div class="detail-item" style="grid-column:1/-1"><label>备注</label><p>${escH(o.notes)}</p></div>`:''}
           ${o.unfulfilled_amount!=null?`<div class="detail-item" style="grid-column:1/-1"><label>未出货金额</label><p style="color:var(--amber)">RM ${Number(o.unfulfilled_amount).toFixed(2)}</p></div>`:''}
         </div>

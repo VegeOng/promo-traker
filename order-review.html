@@ -286,6 +286,17 @@ const SUPABASE_URL = 'https://wjhgezvrxlhpexocfsea.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndqaGdlenZyeGxocGV4b2Nmc2VhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg1MDU4NzgsImV4cCI6MjA5NDA4MTg3OH0.jENcrgEDYDlSRUCqve-T6rxYRJfz-dnZQHnXpPLJ_RE';
 const H = { 'apikey': SUPABASE_KEY, 'Authorization': 'Bearer ' + SUPABASE_KEY, 'Content-Type': 'application/json' };
 
+// fetch() 本身不会因为 400/500 就 reject，不检查的话写入失败也会被当成成功，
+// 之前栏位打错名字时就是这样悄悄"假成功"。关键的写入都要过这一关再继续。
+async function assertOk(res) {
+  if (!res.ok) {
+    let msg = res.statusText;
+    try { const j = await res.json(); msg = j.message || j.error || JSON.stringify(j); } catch(e) {}
+    throw new Error(msg);
+  }
+  return res;
+}
+
 let reviewRole = sessionStorage.getItem('order_review_role') || '';
 let reviewName = sessionStorage.getItem('order_review_name') || '';
 let allOrdersCache = [];
@@ -496,6 +507,7 @@ function renderOrderItem(o, { items, msgs, files }) {
           ${o.notes?`<div class="detail-item" style="grid-column:1/-1"><label>销售员备注</label><p>${escH(o.notes)}</p></div>`:''}
           ${o.invoice_number?`<div class="detail-item"><label>Invoice 编号</label><p>${escH(o.invoice_number)}</p></div>`:''}
           ${o.invoice_date?`<div class="detail-item"><label>Invoice 日期</label><p>${escH(o.invoice_date)}</p></div>`:''}
+          ${o.shipping_method?`<div class="detail-item"><label>运输方式</label><p>${escH(o.shipping_method)}</p></div>`:''}
           ${o.unfulfilled_amount!=null?`<div class="detail-item" style="grid-column:1/-1"><label>未出货金额</label><p style="color:var(--amber)">RM ${Number(o.unfulfilled_amount).toFixed(2)}</p></div>`:''}
         </div>
         <table class="prod-table" id="itemtable-${o.id}">
@@ -526,6 +538,18 @@ function renderOrderItem(o, { items, msgs, files }) {
           <div class="row2">
             <div class="field"><label>Invoice 编号</label><input type="text" id="invno-${o.id}" placeholder="INV-xxxxx"></div>
             <div class="field"><label>Invoice 日期</label><input type="date" id="invdate-${o.id}" value="${new Date().toISOString().slice(0,10)}"></div>
+          </div>
+          <div class="field">
+            <label>运输方式</label>
+            <select id="shipmethod-${o.id}" onchange="toggleShipMethodOther(${o.id})">
+              <option value="">— 请选择 —</option>
+              <option value="自己司机">自己司机</option>
+              <option value="快递公司">快递公司</option>
+              <option value="海运">海运</option>
+              <option value="客户自取">客户自取</option>
+              <option value="__other__">其他…</option>
+            </select>
+            <input type="text" id="shipmethod-other-${o.id}" placeholder="请说明运输方式" style="display:none;margin-top:8px;">
           </div>
           <button class="btn-ship" id="shipbtn-${o.id}" onclick="confirmShip(${o.id})">🚚 确认已出货</button>
         </div>`:''}
@@ -597,10 +621,10 @@ async function approveOrder(orderId) {
     // 各自批准的记录分开存，不会被对方之后的操作盖掉
     if (reviewRole === 'finance') { patch.finance_approved_by = reviewName; patch.finance_approved_at = now; }
     else { patch.production_approved_by = reviewName; patch.production_approved_at = now; }
-    await fetch(SUPABASE_URL + '/rest/v1/orders?id=eq.' + orderId, {
+    await assertOk(await fetch(SUPABASE_URL + '/rest/v1/orders?id=eq.' + orderId, {
       method: 'PATCH', headers: H,
       body: JSON.stringify(patch)
-    });
+    }));
     await fetch(SUPABASE_URL + '/rest/v1/order_messages', {
       method: 'POST', headers: H,
       body: JSON.stringify({ order_id: orderId, author_name: reviewName, author_role: reviewRole, body: noteBody })
@@ -625,10 +649,10 @@ async function confirmBlock() {
   const orderId = pendingBlockOrderId;
   closeBlockModal();
   try {
-    await fetch(SUPABASE_URL + '/rest/v1/orders?id=eq.' + orderId, {
+    await assertOk(await fetch(SUPABASE_URL + '/rest/v1/orders?id=eq.' + orderId, {
       method: 'PATCH', headers: H,
       body: JSON.stringify({ status: 'blocked', reviewed_by: reviewName, reviewed_role: reviewRole, reviewed_at: new Date().toISOString() })
-    });
+    }));
     await fetch(SUPABASE_URL + '/rest/v1/order_messages', {
       method: 'POST', headers: H,
       body: JSON.stringify({ order_id: orderId, author_name: reviewName, author_role: reviewRole, body: reason })
@@ -656,6 +680,12 @@ async function deleteOrderAttachments(orderId) {
   } catch(e) { console.warn('deleteOrderAttachments failed', e); }
 }
 
+function toggleShipMethodOther(orderId) {
+  const sel = document.getElementById('shipmethod-' + orderId);
+  const other = document.getElementById('shipmethod-other-' + orderId);
+  if (other) other.style.display = sel.value === '__other__' ? 'block' : 'none';
+}
+
 async function confirmShip(orderId) {
   const btn = document.getElementById('shipbtn-' + orderId);
   // 马上给反应，不管后面网络要跑多久，点下去当下就要看到变化
@@ -663,6 +693,10 @@ async function confirmShip(orderId) {
   try {
     const invNo = document.getElementById('invno-' + orderId).value.trim();
     const invDate = document.getElementById('invdate-' + orderId).value;
+    const methodSel = document.getElementById('shipmethod-' + orderId)?.value || '';
+    const shippingMethod = methodSel === '__other__'
+      ? (document.getElementById('shipmethod-other-' + orderId)?.value.trim() || null)
+      : (methodSel || null);
     if (!invNo) {
       showAlert('shipError', '⚠️ 请先填写 Invoice 编号，再点确认已出货。');
       if (btn) { btn.disabled = false; btn.textContent = '🚚 确认已出货'; }
@@ -690,18 +724,18 @@ async function confirmShip(orderId) {
         unfulfilled += gap * it.unit_price;
       }
     });
-    await fetch(SUPABASE_URL + '/rest/v1/orders?id=eq.' + orderId, {
+    await assertOk(await fetch(SUPABASE_URL + '/rest/v1/orders?id=eq.' + orderId, {
       method: 'PATCH', headers: H,
       body: JSON.stringify({
         status: 'shipped', invoice_number: invNo, invoice_date: invDate || null,
         shipped_by: reviewName, shipped_at: new Date().toISOString(),
-        unfulfilled_amount: unfulfilled
+        unfulfilled_amount: unfulfilled, shipping_method: shippingMethod
       })
-    });
+    }));
     await deleteOrderAttachments(orderId);
     await fetch(SUPABASE_URL + '/rest/v1/order_messages', {
       method: 'POST', headers: H,
-      body: JSON.stringify({ order_id: orderId, author_name: reviewName, author_role: reviewRole, body: `🚚 已出货 (Invoice ${invNo})` })
+      body: JSON.stringify({ order_id: orderId, author_name: reviewName, author_role: reviewRole, body: `🚚 已出货 (Invoice ${invNo}${shippingMethod?' · 运输方式: '+shippingMethod:''})` })
     });
     showAlert('shipSuccess', `🚚 订单 ORD-${String(orderId).padStart(5,'0')} 已确认出货。`);
     refreshActiveTab();
