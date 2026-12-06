@@ -643,7 +643,7 @@ async function deleteOrderAttachments(orderId) {
 async function confirmShip(orderId) {
   const invNo = document.getElementById('invno-' + orderId).value.trim();
   const invDate = document.getElementById('invdate-' + orderId).value;
-  if (!invNo) { alert('请填写 Invoice 编号。'); return; }
+  if (!invNo) { showAlert('shipError', '⚠️ 请先填写 Invoice 编号，再点确认已出货。'); return; }
   const rows = document.querySelectorAll('#itemtable-' + orderId + ' tbody tr');
   const updates = [];
   let unfulfilled = 0;
