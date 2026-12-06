@@ -79,6 +79,10 @@ textarea{resize:vertical;min-height:70px;}
 .badge-blocked{background:var(--red-bg);color:var(--red);border:1px solid var(--red-border);}
 .badge-shipped{background:var(--teal-bg);color:var(--teal);border:1px solid var(--teal-border);}
 .badge-role{background:var(--green-bg);color:var(--green);border:1px solid var(--green-border);padding:4px 12px;border-radius:20px;font-size:12px;font-weight:700;}
+.stage-stamps{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;}
+.stage-stamp{font-size:11px;font-weight:700;padding:4px 10px;border-radius:20px;white-space:nowrap;}
+.stamp-finance{background:var(--blue-bg);color:var(--blue);border:1px solid var(--blue-border);}
+.stamp-production{background:var(--amber-bg);color:var(--amber);border:1px solid var(--amber-border);}
 
 .order-item{background:var(--s1);border:1px solid var(--b1);border-radius:12px;padding:16px;margin-bottom:10px;box-shadow:0 1px 3px rgba(0,0,0,.04);cursor:pointer;transition:all .15s;}
 .order-item:hover{border-color:var(--b2);box-shadow:0 4px 12px rgba(0,0,0,.07);}
@@ -448,6 +452,7 @@ function renderOrderItem(o, { items, msgs, files }) {
         <div>${statusBadge(o.status)}</div>
       </div>
       <div class="order-body" onclick="event.stopPropagation()">
+        ${renderStageStamps(o)}
         <div class="detail-grid">
           <div class="detail-item"><label>销售员</label><p>${escH(o.sales_person)}</p></div>
           <div class="detail-item"><label>提交时间</label><p>${new Date(o.created_at).toLocaleString('en-MY',{month:'short',day:'2-digit',hour:'2-digit',minute:'2-digit'})}</p></div>
@@ -495,6 +500,17 @@ function renderMsg(m) {
   </div>`;
 }
 function roleLabel(r) { return { sales:'销售', finance:'财务', production:'生产部' }[r] || r; }
+
+function fmtDT(iso) { return new Date(iso).toLocaleString('en-MY',{month:'short',day:'2-digit',hour:'2-digit',minute:'2-digit'}); }
+
+// 财务/生产部各自批准的印记，一旦打过就一直显示，不会被之后的操作盖掉
+function renderStageStamps(o) {
+  if (!o.finance_approved_by && !o.production_approved_by) return '';
+  return `<div class="stage-stamps">
+    ${o.finance_approved_by?`<span class="stage-stamp stamp-finance">✅ 财务已通过 · ${escH(o.finance_approved_by)} · ${fmtDT(o.finance_approved_at)}</span>`:''}
+    ${o.production_approved_by?`<span class="stage-stamp stamp-production">✅ 生产部已通过 · ${escH(o.production_approved_by)} · ${fmtDT(o.production_approved_at)}</span>`:''}
+  </div>`;
+}
 function toggleOrderBody(el) { el.querySelector('.order-body').classList.toggle('open'); }
 
 // ══════════════════════════════════════════
@@ -522,9 +538,14 @@ async function approveOrder(orderId) {
   const noteBody = isFinal ? '✅ 生产部已确认库存，可以出货。' : '✅ 财务已确认，转给生产部核对库存。';
   if (!confirm(confirmMsg)) return;
   try {
+    const now = new Date().toISOString();
+    const patch = { status: nextStatus, reviewed_by: reviewName, reviewed_role: reviewRole, reviewed_at: now };
+    // 各自批准的记录分开存，不会被对方之后的操作盖掉
+    if (reviewRole === 'finance') { patch.finance_approved_by = reviewName; patch.finance_approved_at = now; }
+    else { patch.production_approved_by = reviewName; patch.production_approved_at = now; }
     await fetch(SUPABASE_URL + '/rest/v1/orders?id=eq.' + orderId, {
       method: 'PATCH', headers: H,
-      body: JSON.stringify({ status: nextStatus, reviewed_by: reviewName, reviewed_role: reviewRole, reviewed_at: new Date().toISOString() })
+      body: JSON.stringify(patch)
     });
     await fetch(SUPABASE_URL + '/rest/v1/order_messages', {
       method: 'POST', headers: H,
