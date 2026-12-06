@@ -96,7 +96,8 @@ textarea{resize:vertical;min-height:70px;}
 
 .badge{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:700;font-family:var(--mono);white-space:nowrap;}
 .badge-submitted{background:var(--s2);color:var(--t2);border:1px solid var(--b2);}
-.badge-inreview{background:var(--blue-bg);color:var(--blue);border:1px solid var(--blue-border);}
+.badge-financereview{background:var(--blue-bg);color:var(--blue);border:1px solid var(--blue-border);}
+.badge-productionreview{background:var(--amber-bg);color:var(--amber);border:1px solid var(--amber-border);}
 .badge-approved{background:var(--green-bg);color:var(--green);border:1px solid var(--green-border);}
 .badge-blocked{background:var(--red-bg);color:var(--red);border:1px solid var(--red-border);}
 .badge-shipped{background:var(--teal-bg);color:var(--teal);border:1px solid var(--teal-border);}
@@ -1020,7 +1021,8 @@ function toggleOrderBody(el) { el.querySelector('.order-body').classList.toggle(
 function statusBadge(s) {
   const m = {
     submitted: ['badge-submitted','已提交'],
-    in_review: ['badge-inreview','审核中'],
+    finance_review: ['badge-financereview','财务审核中'],
+    production_review: ['badge-productionreview','生产部审核中'],
     approved:  ['badge-approved','可出货'],
     blocked:   ['badge-blocked','不可出货'],
     shipped:   ['badge-shipped','已出货'],

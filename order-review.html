@@ -73,7 +73,8 @@ textarea{resize:vertical;min-height:70px;}
 
 .badge{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:700;font-family:var(--mono);white-space:nowrap;}
 .badge-submitted{background:var(--s2);color:var(--t2);border:1px solid var(--b2);}
-.badge-inreview{background:var(--blue-bg);color:var(--blue);border:1px solid var(--blue-border);}
+.badge-financereview{background:var(--blue-bg);color:var(--blue);border:1px solid var(--blue-border);}
+.badge-productionreview{background:var(--amber-bg);color:var(--amber);border:1px solid var(--amber-border);}
 .badge-approved{background:var(--green-bg);color:var(--green);border:1px solid var(--green-border);}
 .badge-blocked{background:var(--red-bg);color:var(--red);border:1px solid var(--red-border);}
 .badge-shipped{background:var(--teal-bg);color:var(--teal);border:1px solid var(--teal-border);}
@@ -125,8 +126,9 @@ textarea{resize:vertical;min-height:70px;}
 .sec-div{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--t3);margin:20px 0 10px;display:flex;align-items:center;gap:8px;}
 .sec-div::after{content:'';flex:1;height:1px;background:var(--b1);}
 
-.stats-row{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:20px;}
-@media(max-width:700px){.stats-row{grid-template-columns:repeat(2,1fr);}}
+.stats-row{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-bottom:20px;}
+@media(max-width:800px){.stats-row{grid-template-columns:repeat(3,1fr);}}
+@media(max-width:480px){.stats-row{grid-template-columns:repeat(2,1fr);}}
 .stat-card{background:var(--s1);border:1px solid var(--b1);border-radius:12px;padding:14px 16px;}
 .stat-label{font-size:10px;color:var(--t3);letter-spacing:.06em;text-transform:uppercase;margin-bottom:4px;font-family:var(--mono);}
 .stat-val{font-size:20px;font-weight:800;font-family:var(--mono);color:var(--green);}
@@ -200,14 +202,14 @@ textarea{resize:vertical;min-height:70px;}
   <div class="login-grid">
     <div class="login-card">
       <h3>💰 财务 Finance</h3>
-      <p>负责核对金额/额度，决定是否可出货。</p>
+      <p>第一关：核对金额/额度，过了才转给生产部。</p>
       <div class="field"><label>你的名字</label><input type="text" id="financeName" placeholder="e.g. Lynn"></div>
       <div class="field"><label>财务密码</label><input type="password" id="financePw" onkeydown="if(event.key==='Enter')doLogin('finance')"></div>
       <button class="btn-primary" onclick="doLogin('finance')">以财务身份登入</button>
     </div>
     <div class="login-card">
       <h3>🏭 生产部 Production</h3>
-      <p>负责核对库存/产能，决定是否可出货 + 填出货数量。</p>
+      <p>第二关：财务过了之后，核对库存/产能才真正放行出货。</p>
       <div class="field"><label>你的名字</label><input type="text" id="productionName" placeholder="e.g. Steve"></div>
       <div class="field"><label>生产部密码</label><input type="password" id="productionPw" onkeydown="if(event.key==='Enter')doLogin('production')"></div>
       <button class="btn-primary" onclick="doLogin('production')">以生产部身份登入</button>
@@ -246,7 +248,8 @@ textarea{resize:vertical;min-height:70px;}
         <select id="filterStatus" onchange="renderAllList()">
           <option value="">全部状态</option>
           <option value="submitted">已提交</option>
-          <option value="in_review">审核中</option>
+          <option value="finance_review">财务审核中</option>
+          <option value="production_review">生产部审核中</option>
           <option value="approved">可出货</option>
           <option value="blocked">不可出货</option>
           <option value="shipped">已出货</option>
@@ -344,18 +347,19 @@ async function loadQueue() {
   const list = document.getElementById('queueList');
   list.innerHTML = '<div class="loading">Loading…</div>';
   try {
-    const { orders, items, msgs, files } = await fetchOrdersWithDetails('status=in.(submitted,in_review,blocked)&order=created_at.asc');
+    const { orders, items, msgs, files } = await fetchOrdersWithDetails('status=in.(submitted,finance_review,production_review,blocked)&order=created_at.asc');
     if (!orders.length) { list.innerHTML = '<div class="empty"><div class="empty-icon">🎉</div><p>没有待审核的订单。</p></div>'; return; }
     const byOrder = byOrderFactory(items, msgs, files);
     list.innerHTML = orders.map(o => renderOrderItem(o, byOrder(o.id))).join('');
-    orders.filter(o=>o.status==='submitted').forEach(o => claimInReview(o.id));
+    // 只有财务打开"已提交"的订单时才算正式进入财务审核阶段；生产部不会抢在财务前面认领
+    if (reviewRole === 'finance') orders.filter(o=>o.status==='submitted').forEach(o => claimInReview(o.id));
   } catch(e) {
     list.innerHTML = '<div class="empty"><div class="empty-icon">❌</div><p>读取失败。</p></div>';
   }
 }
 function claimInReview(orderId) {
   fetch(SUPABASE_URL + '/rest/v1/orders?id=eq.' + orderId, {
-    method: 'PATCH', headers: H, body: JSON.stringify({ status: 'in_review' })
+    method: 'PATCH', headers: H, body: JSON.stringify({ status: 'finance_review' })
   }).catch(()=>{});
 }
 
@@ -392,11 +396,12 @@ async function loadAll() {
 }
 function renderAllStats() {
   const { orders } = allOrdersCache;
-  const counts = { submitted:0, in_review:0, approved:0, blocked:0, shipped:0 };
+  const counts = { submitted:0, finance_review:0, production_review:0, approved:0, blocked:0, shipped:0 };
   orders.forEach(o => { if (counts[o.status]!=null) counts[o.status]++; });
   document.getElementById('allStats').innerHTML = `
     <div class="stat-card"><div class="stat-label">已提交</div><div class="stat-val">${counts.submitted}</div></div>
-    <div class="stat-card"><div class="stat-label">审核中</div><div class="stat-val" style="color:var(--blue)">${counts.in_review}</div></div>
+    <div class="stat-card"><div class="stat-label">财务审核中</div><div class="stat-val" style="color:var(--blue)">${counts.finance_review}</div></div>
+    <div class="stat-card"><div class="stat-label">生产部审核中</div><div class="stat-val" style="color:var(--amber)">${counts.production_review}</div></div>
     <div class="stat-card"><div class="stat-label">可出货</div><div class="stat-val">${counts.approved}</div></div>
     <div class="stat-card"><div class="stat-label">不可出货</div><div class="stat-val" style="color:var(--red)">${counts.blocked}</div></div>
     <div class="stat-card"><div class="stat-label">已出货</div><div class="stat-val" style="color:var(--teal)">${counts.shipped}</div></div>`;
@@ -424,7 +429,13 @@ function renderAllList() {
 // ══════════════════════════════════════════
 function renderOrderItem(o, { items, msgs, files }) {
   const ref = 'ORD-' + String(o.id).padStart(5,'0');
-  const canDecide = (o.status === 'submitted' || o.status === 'in_review' || o.status === 'blocked');
+  // 两段式审核：财务先过，财务过了才轮到生产部；生产部不会在财务还没看之前就能批。
+  // blocked 的订单由当初打回它的那个部门来解封——reviewed_role 记录的就是打回它的人。
+  const canFinanceDecide = reviewRole === 'finance' &&
+    (o.status === 'submitted' || o.status === 'finance_review' || (o.status === 'blocked' && o.reviewed_role === 'finance'));
+  const canProductionDecide = reviewRole === 'production' &&
+    (o.status === 'production_review' || (o.status === 'blocked' && o.reviewed_role === 'production'));
+  const canDecide = canFinanceDecide || canProductionDecide;
   const canShip = o.status === 'approved';
   return `
     <div class="order-item" onclick="toggleOrderBody(this)">
@@ -462,7 +473,7 @@ function renderOrderItem(o, { items, msgs, files }) {
           <button class="btn-send" onclick="event.stopPropagation();sendReviewMessage(${o.id})">发送</button>
         </div>
         ${canDecide?`<div class="action-row">
-          <button class="btn-approve" onclick="event.stopPropagation();approveOrder(${o.id})">✅ 可出货</button>
+          <button class="btn-approve" onclick="event.stopPropagation();approveOrder(${o.id})">${reviewRole==='production'?'✅ 确认库存，可出货':'✅ 没问题，转生产部'}</button>
           <button class="btn-reject" onclick="event.stopPropagation();openBlockModal(${o.id})">❌ 不可出货</button>
         </div>`:''}
         ${canShip?`<div class="ship-form" onclick="event.stopPropagation()">
@@ -504,17 +515,22 @@ async function sendReviewMessage(orderId) {
 }
 
 async function approveOrder(orderId) {
-  if (!confirm('确认批准这张订单可以出货？')) return;
+  // 财务批准 -> 转给生产部核对库存；生产部批准 -> 才真正变成可出货
+  const isFinal = reviewRole === 'production';
+  const nextStatus = isFinal ? 'approved' : 'production_review';
+  const confirmMsg = isFinal ? '确认库存足够，这张订单可以出货？' : '确认财务这边没问题，转给生产部核对库存？';
+  const noteBody = isFinal ? '✅ 生产部已确认库存，可以出货。' : '✅ 财务已确认，转给生产部核对库存。';
+  if (!confirm(confirmMsg)) return;
   try {
     await fetch(SUPABASE_URL + '/rest/v1/orders?id=eq.' + orderId, {
       method: 'PATCH', headers: H,
-      body: JSON.stringify({ status: 'approved', reviewed_by: reviewName, reviewed_role: reviewRole, reviewed_at: new Date().toISOString() })
+      body: JSON.stringify({ status: nextStatus, reviewed_by: reviewName, reviewed_role: reviewRole, reviewed_at: new Date().toISOString() })
     });
     await fetch(SUPABASE_URL + '/rest/v1/order_messages', {
       method: 'POST', headers: H,
-      body: JSON.stringify({ order_id: orderId, author_name: reviewName, author_role: reviewRole, body: '✅ 已批准，可以出货。' })
+      body: JSON.stringify({ order_id: orderId, author_name: reviewName, author_role: reviewRole, body: noteBody })
     });
-    showAlert('queueSuccess', `✅ 订单 ORD-${String(orderId).padStart(5,'0')} 已批准。`);
+    showAlert('queueSuccess', `✅ 订单 ORD-${String(orderId).padStart(5,'0')} ${isFinal?'已批准可出货':'财务已过，转生产部'}。`);
     refreshActiveTab();
   } catch(e) { showAlert('queueError', '操作失败: ' + e.message); }
 }
@@ -622,7 +638,8 @@ function refreshActiveTab() {
 function statusBadge(s) {
   const m = {
     submitted: ['badge-submitted','已提交'],
-    in_review: ['badge-inreview','审核中'],
+    finance_review: ['badge-financereview','财务审核中'],
+    production_review: ['badge-productionreview','生产部审核中'],
     approved:  ['badge-approved','可出货'],
     blocked:   ['badge-blocked','不可出货'],
     shipped:   ['badge-shipped','已出货'],
