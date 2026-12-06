@@ -914,7 +914,7 @@ function renderOrderItem(o, { items, msgs, files }) {
         </div>
         <div>${statusBadge(o.status)}</div>
       </div>
-      <div class="order-body">
+      <div class="order-body" onclick="event.stopPropagation()">
         ${lastBlockMsg ? `
           <div class="block-banner">
             <label>❌ 不可出货原因 (${roleLabel(lastBlockMsg.author_role)} · ${escH(lastBlockMsg.author_name)})</label>
@@ -941,7 +941,7 @@ function renderOrderItem(o, { items, msgs, files }) {
           <div class="file-chip"><a href="${escH(f.file_url)}" target="_blank" rel="noopener">📎 ${escH(f.file_name)}</a></div>`).join('')}</div>`:''}
         ${msgs.length?`<div class="sec-div">留言记录</div><div class="msg-thread">${msgs.map(renderMsg).join('')}</div>`:''}
         <div class="reply-row">
-          <textarea id="reply-${o.id}" placeholder="回复留言…"></textarea>
+          <textarea id="reply-${o.id}" placeholder="回复留言…" onclick="event.stopPropagation()"></textarea>
           <button class="btn-send" onclick="event.stopPropagation();sendSalesMessage(${o.id})">发送</button>
         </div>
         ${o.status!=='shipped'?`<div class="action-row">

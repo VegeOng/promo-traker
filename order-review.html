@@ -436,7 +436,7 @@ function renderOrderItem(o, { items, msgs, files }) {
         </div>
         <div>${statusBadge(o.status)}</div>
       </div>
-      <div class="order-body">
+      <div class="order-body" onclick="event.stopPropagation()">
         <div class="detail-grid">
           <div class="detail-item"><label>销售员</label><p>${escH(o.sales_person)}</p></div>
           <div class="detail-item"><label>提交时间</label><p>${new Date(o.created_at).toLocaleString('en-MY',{month:'short',day:'2-digit',hour:'2-digit',minute:'2-digit'})}</p></div>
@@ -458,7 +458,7 @@ function renderOrderItem(o, { items, msgs, files }) {
           <span class="file-chip"><a href="${escH(f.file_url)}" target="_blank" rel="noopener">📎 ${escH(f.file_name)}</a></span>`).join('')}</div>`:''}
         ${msgs.length?`<div class="sec-div">留言记录</div><div class="msg-thread">${msgs.map(renderMsg).join('')}</div>`:''}
         <div class="reply-row">
-          <textarea id="reply-${o.id}" placeholder="留言…"></textarea>
+          <textarea id="reply-${o.id}" placeholder="留言…" onclick="event.stopPropagation()"></textarea>
           <button class="btn-send" onclick="event.stopPropagation();sendReviewMessage(${o.id})">发送</button>
         </div>
         ${canDecide?`<div class="action-row">
