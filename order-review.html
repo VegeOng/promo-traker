@@ -511,7 +511,7 @@ function renderOrderItem(o, { items, msgs, files }) {
             <div class="field"><label>Invoice 编号</label><input type="text" id="invno-${o.id}" placeholder="INV-xxxxx"></div>
             <div class="field"><label>Invoice 日期</label><input type="date" id="invdate-${o.id}" value="${new Date().toISOString().slice(0,10)}"></div>
           </div>
-          <button class="btn-ship" onclick="confirmShip(${o.id})">🚚 确认已出货</button>
+          <button class="btn-ship" id="shipbtn-${o.id}" onclick="confirmShip(${o.id})">🚚 确认已出货</button>
         </div>`:''}
       </div>
     </div>`;
@@ -641,19 +641,26 @@ async function deleteOrderAttachments(orderId) {
 }
 
 async function confirmShip(orderId) {
-  const invNo = document.getElementById('invno-' + orderId).value.trim();
-  const invDate = document.getElementById('invdate-' + orderId).value;
-  if (!invNo) { showAlert('shipError', '⚠️ 请先填写 Invoice 编号，再点确认已出货。'); return; }
-  const rows = document.querySelectorAll('#itemtable-' + orderId + ' tbody tr');
-  const updates = [];
-  let unfulfilled = 0;
-  for (const row of rows) {
-    const itemId = row.dataset.itemId;
-    const shippedInput = row.querySelector('.ship-qty');
-    const shippedQty = parseFloat(shippedInput.value) || 0;
-    updates.push({ itemId, shippedQty });
-  }
+  const btn = document.getElementById('shipbtn-' + orderId);
+  // 马上给反应，不管后面网络要跑多久，点下去当下就要看到变化
+  if (btn) { btn.disabled = true; btn.textContent = '🚚 处理中…'; }
   try {
+    const invNo = document.getElementById('invno-' + orderId).value.trim();
+    const invDate = document.getElementById('invdate-' + orderId).value;
+    if (!invNo) {
+      showAlert('shipError', '⚠️ 请先填写 Invoice 编号，再点确认已出货。');
+      if (btn) { btn.disabled = false; btn.textContent = '🚚 确认已出货'; }
+      return;
+    }
+    const rows = document.querySelectorAll('#itemtable-' + orderId + ' tbody tr');
+    const updates = [];
+    let unfulfilled = 0;
+    for (const row of rows) {
+      const itemId = row.dataset.itemId;
+      const shippedInput = row.querySelector('.ship-qty');
+      const shippedQty = parseFloat(shippedInput?.value) || 0;
+      updates.push({ itemId, shippedQty });
+    }
     for (const u of updates) {
       await fetch(SUPABASE_URL + '/rest/v1/order_items?id=eq.' + u.itemId, {
         method: 'PATCH', headers: H, body: JSON.stringify({ shipped_qty: u.shippedQty })
@@ -682,7 +689,10 @@ async function confirmShip(orderId) {
     });
     showAlert('shipSuccess', `🚚 订单 ORD-${String(orderId).padStart(5,'0')} 已确认出货。`);
     refreshActiveTab();
-  } catch(e) { showAlert('shipError', '操作失败: ' + e.message); }
+  } catch(e) {
+    showAlert('shipError', '操作失败: ' + e.message);
+    if (btn) { btn.disabled = false; btn.textContent = '🚚 确认已出货'; }
+  }
 }
 
 function refreshActiveTab() {
