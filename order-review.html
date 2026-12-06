@@ -17,6 +17,7 @@
   --amber:#d97706;--amber-bg:#fffbeb;--amber-border:#fde68a;
   --blue:#1d4ed8;--blue-bg:#eff6ff;--blue-border:#bfdbfe;
   --teal:#047857;--teal-bg:#ecfdf5;--teal-border:#a7f3d0;
+  --purple:#7c3aed;--purple-bg:#f5f3ff;--purple-border:#ddd6fe;
   --font:'Plus Jakarta Sans',sans-serif;--mono:'DM Mono',monospace;
 }
 body{background:var(--bg);color:var(--t1);font-family:var(--font);min-height:100vh;}
@@ -46,8 +47,8 @@ textarea{resize:vertical;min-height:70px;}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
 @media(max-width:560px){.row2{grid-template-columns:1fr;}}
 
-.login-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;}
-@media(max-width:560px){.login-grid{grid-template-columns:1fr;}}
+.login-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;}
+@media(max-width:860px){.login-grid{grid-template-columns:1fr;}}
 .login-card{background:var(--s1);border:1.5px solid var(--b1);border-radius:14px;padding:22px;}
 .login-card h3{font-size:15px;font-weight:800;margin-bottom:4px;}
 .login-card p{font-size:12px;color:var(--t3);margin-bottom:14px;}
@@ -75,6 +76,7 @@ textarea{resize:vertical;min-height:70px;}
 .badge-submitted{background:var(--s2);color:var(--t2);border:1px solid var(--b2);}
 .badge-financereview{background:var(--blue-bg);color:var(--blue);border:1px solid var(--blue-border);}
 .badge-productionreview{background:var(--amber-bg);color:var(--amber);border:1px solid var(--amber-border);}
+.badge-invoicing{background:var(--purple-bg);color:var(--purple);border:1px solid var(--purple-border);}
 .badge-approved{background:var(--green-bg);color:var(--green);border:1px solid var(--green-border);}
 .badge-blocked{background:var(--red-bg);color:var(--red);border:1px solid var(--red-border);}
 .badge-shipped{background:var(--teal-bg);color:var(--teal);border:1px solid var(--teal-border);}
@@ -113,6 +115,7 @@ textarea{resize:vertical;min-height:70px;}
 .msg-sales{background:var(--green-bg);border:1px solid var(--green-border);align-self:flex-start;}
 .msg-finance{background:var(--blue-bg);border:1px solid var(--blue-border);align-self:flex-start;}
 .msg-production{background:var(--amber-bg);border:1px solid var(--amber-border);align-self:flex-start;}
+.msg-invoicing{background:var(--purple-bg);border:1px solid var(--purple-border);align-self:flex-start;}
 .msg-head{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--t3);margin-bottom:3px;}
 .msg-body{color:var(--t1);white-space:pre-wrap;}
 .reply-row{display:flex;gap:8px;align-items:flex-start;}
@@ -200,8 +203,8 @@ textarea{resize:vertical;min-height:70px;}
 <!-- LOGIN GATE -->
 <div class="main" id="loginGate">
   <div class="page-title">
-    <h2>🔒 财务 / 生产部登入</h2>
-    <p>审核密码跟 HQ 密码是分开的，请用财务或生产部各自的密码登入。</p>
+    <h2>🔒 财务 / 生产部 / 开单部登入</h2>
+    <p>审核密码跟 HQ 密码是分开的，请用各自的密码登入。</p>
   </div>
   <div class="alert alert-error" id="loginError"></div>
   <div class="login-grid">
@@ -214,10 +217,17 @@ textarea{resize:vertical;min-height:70px;}
     </div>
     <div class="login-card">
       <h3>🏭 生产部 Production</h3>
-      <p>第二关：财务过了之后，核对库存/产能才真正放行出货。</p>
+      <p>第二关：财务过了之后，核对库存/产能够不够，够了转给开单部。</p>
       <div class="field"><label>你的名字</label><input type="text" id="productionName" placeholder="e.g. Steve"></div>
       <div class="field"><label>生产部密码</label><input type="password" id="productionPw" onkeydown="if(event.key==='Enter')doLogin('production')"></div>
       <button class="btn-primary" onclick="doLogin('production')">以生产部身份登入</button>
+    </div>
+    <div class="login-card">
+      <h3>📝 开单部 Invoicing</h3>
+      <p>第三关：核对实际出货量、填 Invoice 编号/日期，确认出货。</p>
+      <div class="field"><label>你的名字</label><input type="text" id="invoicingName" placeholder="e.g. May"></div>
+      <div class="field"><label>开单部密码</label><input type="password" id="invoicingPw" onkeydown="if(event.key==='Enter')doLogin('invoicing')"></div>
+      <button class="btn-primary" onclick="doLogin('invoicing')">以开单部身份登入</button>
     </div>
   </div>
 </div>
@@ -226,21 +236,21 @@ textarea{resize:vertical;min-height:70px;}
 <div id="appArea" style="display:none;">
   <div class="tab-bar">
     <button class="tab-btn active" onclick="switchTab('queue',this)">📥 待审核</button>
-    <button class="tab-btn" onclick="switchTab('ship',this)">🚚 待出货</button>
+    <button class="tab-btn" onclick="switchTab('ship',this)">📝 开单 / 待出货</button>
     <button class="tab-btn" onclick="switchTab('all',this)">📜 全部订单</button>
   </div>
 
   <div class="main">
 
     <div class="panel active" id="panel-queue">
-      <div class="page-title"><h2>📥 待审核</h2><p>已提交 / 审核中 / 不可出货的订单，批准或标记不可出货；不可出货的订单如果情况解决了，也能在这里直接改成可出货。</p></div>
+      <div class="page-title"><h2>📥 待审核</h2><p>已提交 / 财务审核中 / 生产部审核中 / 不可出货的订单。财务通过后转生产部，生产部通过后转开单部；不可出货的订单如果情况解决了，也能在这里直接改回去。</p></div>
       <div class="alert alert-success" id="queueSuccess"></div>
       <div class="alert alert-error" id="queueError"></div>
       <div id="queueList"><div class="loading">Loading…</div></div>
     </div>
 
     <div class="panel" id="panel-ship">
-      <div class="page-title"><h2>🚚 待出货</h2><p>已批准可出货的订单，填实际出货数量 + Invoice 后确认出货。</p></div>
+      <div class="page-title"><h2>📝 开单 / 待出货</h2><p>生产部确认库存后转来这里，开单部核对实际出货数量 + 填 Invoice 后确认出货。</p></div>
       <div class="alert alert-success" id="shipSuccess"></div>
       <div class="alert alert-error" id="shipError"></div>
       <div id="shipList"><div class="loading">Loading…</div></div>
@@ -255,6 +265,7 @@ textarea{resize:vertical;min-height:70px;}
           <option value="submitted">已提交</option>
           <option value="finance_review">财务审核中</option>
           <option value="production_review">生产部审核中</option>
+          <option value="invoicing">开单中</option>
           <option value="approved">可出货</option>
           <option value="blocked">不可出货</option>
           <option value="shipped">已出货</option>
@@ -375,7 +386,7 @@ async function loadShip() {
   const list = document.getElementById('shipList');
   list.innerHTML = '<div class="loading">Loading…</div>';
   try {
-    const { orders, items, msgs, files } = await fetchOrdersWithDetails('status=eq.approved&order=created_at.asc');
+    const { orders, items, msgs, files } = await fetchOrdersWithDetails('status=eq.invoicing&order=created_at.asc');
     if (!orders.length) { list.innerHTML = '<div class="empty"><div class="empty-icon">📭</div><p>没有待出货的订单。</p></div>'; return; }
     const byOrder = byOrderFactory(items, msgs, files);
     list.innerHTML = orders.map(o => renderOrderItem(o, byOrder(o.id))).join('');
@@ -401,13 +412,13 @@ async function loadAll() {
 }
 function renderAllStats() {
   const { orders } = allOrdersCache;
-  const counts = { submitted:0, finance_review:0, production_review:0, approved:0, blocked:0, shipped:0 };
+  const counts = { submitted:0, finance_review:0, production_review:0, invoicing:0, approved:0, blocked:0, shipped:0 };
   orders.forEach(o => { if (counts[o.status]!=null) counts[o.status]++; });
   document.getElementById('allStats').innerHTML = `
     <div class="stat-card"><div class="stat-label">已提交</div><div class="stat-val">${counts.submitted}</div></div>
     <div class="stat-card"><div class="stat-label">财务审核中</div><div class="stat-val" style="color:var(--blue)">${counts.finance_review}</div></div>
     <div class="stat-card"><div class="stat-label">生产部审核中</div><div class="stat-val" style="color:var(--amber)">${counts.production_review}</div></div>
-    <div class="stat-card"><div class="stat-label">可出货</div><div class="stat-val">${counts.approved}</div></div>
+    <div class="stat-card"><div class="stat-label">开单中</div><div class="stat-val" style="color:var(--purple)">${counts.invoicing}</div></div>
     <div class="stat-card"><div class="stat-label">不可出货</div><div class="stat-val" style="color:var(--red)">${counts.blocked}</div></div>
     <div class="stat-card"><div class="stat-label">已出货</div><div class="stat-val" style="color:var(--teal)">${counts.shipped}</div></div>`;
 }
@@ -441,7 +452,11 @@ function renderOrderItem(o, { items, msgs, files }) {
   const canProductionDecide = reviewRole === 'production' &&
     (o.status === 'production_review' || (o.status === 'blocked' && o.reviewed_role === 'production'));
   const canDecide = canFinanceDecide || canProductionDecide;
-  const canShip = o.status === 'approved';
+  // 开单部没有"批准转下一关"这个动作——核对完直接确认出货，就是最后一步了
+  const canInvoicingBlock = reviewRole === 'invoicing' &&
+    (o.status === 'invoicing' || (o.status === 'blocked' && o.reviewed_role === 'invoicing'));
+  const canShip = reviewRole === 'invoicing' &&
+    (o.status === 'invoicing' || (o.status === 'blocked' && o.reviewed_role === 'invoicing'));
   // 最后一条留言不是自己(当前登入的部门)留的、而且比自己上次打开这张订单还新 = 真的还没读过
   const lastMsg = msgs.length ? msgs[msgs.length-1] : null;
   const myLastRead = o[reviewRole + '_last_read_at'];
@@ -484,7 +499,10 @@ function renderOrderItem(o, { items, msgs, files }) {
           <button class="btn-send" onclick="event.stopPropagation();sendReviewMessage(${o.id})">发送</button>
         </div>
         ${canDecide?`<div class="action-row">
-          <button class="btn-approve" onclick="event.stopPropagation();approveOrder(${o.id})">${reviewRole==='production'?'✅ 确认库存，可出货':'✅ 没问题，转生产部'}</button>
+          <button class="btn-approve" onclick="event.stopPropagation();approveOrder(${o.id})">${reviewRole==='production'?'✅ 库存够，转开单部':'✅ 没问题，转生产部'}</button>
+          <button class="btn-reject" onclick="event.stopPropagation();openBlockModal(${o.id})">❌ 不可出货</button>
+        </div>`:''}
+        ${canInvoicingBlock?`<div class="action-row">
           <button class="btn-reject" onclick="event.stopPropagation();openBlockModal(${o.id})">❌ 不可出货</button>
         </div>`:''}
         ${canShip?`<div class="ship-form" onclick="event.stopPropagation()">
@@ -505,7 +523,7 @@ function renderMsg(m) {
     <div class="msg-body">${escH(m.body)}</div>
   </div>`;
 }
-function roleLabel(r) { return { sales:'销售', finance:'财务', production:'生产部' }[r] || r; }
+function roleLabel(r) { return { sales:'销售', finance:'财务', production:'生产部', invoicing:'开单部' }[r] || r; }
 
 function fmtDT(iso) { return new Date(iso).toLocaleString('en-MY',{month:'short',day:'2-digit',hour:'2-digit',minute:'2-digit'}); }
 
@@ -551,11 +569,11 @@ async function sendReviewMessage(orderId) {
 }
 
 async function approveOrder(orderId) {
-  // 财务批准 -> 转给生产部核对库存；生产部批准 -> 才真正变成可出货
+  // 财务批准 -> 转给生产部核对库存；生产部批准 -> 转给开单部填实际出货量+Invoice
   const isFinal = reviewRole === 'production';
-  const nextStatus = isFinal ? 'approved' : 'production_review';
-  const confirmMsg = isFinal ? '确认库存足够，这张订单可以出货？' : '确认财务这边没问题，转给生产部核对库存？';
-  const noteBody = isFinal ? '✅ 生产部已确认库存，可以出货。' : '✅ 财务已确认，转给生产部核对库存。';
+  const nextStatus = isFinal ? 'invoicing' : 'production_review';
+  const confirmMsg = isFinal ? '确认库存大致足够，转给开单部核对实际出货量？' : '确认财务这边没问题，转给生产部核对库存？';
+  const noteBody = isFinal ? '✅ 生产部已确认库存，转给开单部。' : '✅ 财务已确认，转给生产部核对库存。';
   if (!confirm(confirmMsg)) return;
   try {
     const now = new Date().toISOString();
@@ -571,7 +589,7 @@ async function approveOrder(orderId) {
       method: 'POST', headers: H,
       body: JSON.stringify({ order_id: orderId, author_name: reviewName, author_role: reviewRole, body: noteBody })
     });
-    showAlert('queueSuccess', `✅ 订单 ORD-${String(orderId).padStart(5,'0')} ${isFinal?'已批准可出货':'财务已过，转生产部'}。`);
+    showAlert('queueSuccess', `✅ 订单 ORD-${String(orderId).padStart(5,'0')} ${isFinal?'库存已确认，转开单部':'财务已过，转生产部'}。`);
     refreshActiveTab();
   } catch(e) { showAlert('queueError', '操作失败: ' + e.message); }
 }
@@ -681,6 +699,7 @@ function statusBadge(s) {
     submitted: ['badge-submitted','已提交'],
     finance_review: ['badge-financereview','财务审核中'],
     production_review: ['badge-productionreview','生产部审核中'],
+    invoicing: ['badge-invoicing','开单中'],
     approved:  ['badge-approved','可出货'],
     blocked:   ['badge-blocked','不可出货'],
     shipped:   ['badge-shipped','已出货'],
