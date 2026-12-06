@@ -442,10 +442,13 @@ function renderOrderItem(o, { items, msgs, files }) {
     (o.status === 'production_review' || (o.status === 'blocked' && o.reviewed_role === 'production'));
   const canDecide = canFinanceDecide || canProductionDecide;
   const canShip = o.status === 'approved';
-  // 最后一条留言不是自己(当前登入的部门)留的 = 对方(销售/另一部门)在等你回
-  const needsReply = msgs.length && msgs[msgs.length-1].author_role !== reviewRole;
+  // 最后一条留言不是自己(当前登入的部门)留的、而且比自己上次打开这张订单还新 = 真的还没读过
+  const lastMsg = msgs.length ? msgs[msgs.length-1] : null;
+  const myLastRead = o[reviewRole + '_last_read_at'];
+  const needsReply = lastMsg && lastMsg.author_role !== reviewRole &&
+    (!myLastRead || new Date(lastMsg.created_at) > new Date(myLastRead));
   return `
-    <div class="order-item" onclick="toggleOrderBody(this)">
+    <div class="order-item" onclick="toggleOrderBody(this, ${o.id})">
       <div class="order-item-top">
         <div>
           <div class="order-ref">${ref}${needsReply?' <span class="new-msg-badge">💬 有新留言待回复</span>':''}</div>
@@ -514,7 +517,21 @@ function renderStageStamps(o) {
     ${o.production_approved_by?`<span class="stage-stamp stamp-production">✅ 生产部已通过 · ${escH(o.production_approved_by)} · ${fmtDT(o.production_approved_at)}</span>`:''}
   </div>`;
 }
-function toggleOrderBody(el) { el.querySelector('.order-body').classList.toggle('open'); }
+function toggleOrderBody(el, orderId) {
+  const body = el.querySelector('.order-body');
+  const opening = !body.classList.contains('open');
+  body.classList.toggle('open');
+  if (opening && orderId) {
+    markOrderRead(orderId);
+    el.querySelector('.new-msg-badge')?.remove(); // 立刻去掉红点，不用等下次刷新
+  }
+}
+function markOrderRead(orderId) {
+  const field = reviewRole + '_last_read_at';
+  fetch(SUPABASE_URL + '/rest/v1/orders?id=eq.' + orderId, {
+    method: 'PATCH', headers: H, body: JSON.stringify({ [field]: new Date().toISOString() })
+  }).catch(()=>{});
+}
 
 // ══════════════════════════════════════════
 // ACTIONS

@@ -910,10 +910,12 @@ async function loadMyOrders() {
 function renderOrderItem(o, { items, msgs, files }) {
   const ref = 'ORD-' + String(o.id).padStart(5,'0');
   const lastBlockMsg = o.status === 'blocked' ? [...msgs].reverse().find(m => m.author_role !== 'sales') : null;
-  // 最后一条留言不是自己(销售)留的 = 对方在等你回
-  const needsReply = msgs.length && msgs[msgs.length-1].author_role !== 'sales';
+  // 最后一条留言不是自己(销售)留的、而且这条留言比自己上次打开这张订单还新 = 真的还没读过
+  const lastMsg = msgs.length ? msgs[msgs.length-1] : null;
+  const needsReply = lastMsg && lastMsg.author_role !== 'sales' &&
+    (!o.sales_last_read_at || new Date(lastMsg.created_at) > new Date(o.sales_last_read_at));
   return `
-    <div class="order-item" onclick="toggleOrderBody(this)">
+    <div class="order-item" onclick="toggleOrderBody(this, ${o.id})">
       <div class="order-item-top">
         <div>
           <div class="order-ref">${ref}${needsReply?' <span class="new-msg-badge">💬 有新留言待回复</span>':''}</div>
@@ -1032,7 +1034,20 @@ function startEdit(orderId) {
   window.scrollTo(0, 0);
 }
 
-function toggleOrderBody(el) { el.querySelector('.order-body').classList.toggle('open'); }
+function toggleOrderBody(el, orderId) {
+  const body = el.querySelector('.order-body');
+  const opening = !body.classList.contains('open');
+  body.classList.toggle('open');
+  if (opening && orderId) {
+    markOrderRead(orderId);
+    el.querySelector('.new-msg-badge')?.remove(); // 立刻去掉红点，不用等下次刷新
+  }
+}
+function markOrderRead(orderId) {
+  fetch(SUPABASE_URL + '/rest/v1/orders?id=eq.' + orderId, {
+    method: 'PATCH', headers: H, body: JSON.stringify({ sales_last_read_at: new Date().toISOString() })
+  }).catch(()=>{});
+}
 
 // ══════════════════════════════════════════
 // UTILS
