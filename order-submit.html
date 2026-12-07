@@ -629,7 +629,10 @@ async function parsePOBulk(file) {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'AI 识别失败');
     applyParsedBulk(data);
-    status.textContent = `🤖 已自动拆出 ${(data.rows||[]).length} 家门店，请检查数字对不对再提交。`;
+    const rowCount = (data.rows||[]).length;
+    status.textContent = data.merge_note
+      ? `🤖 ${data.merge_note}（如果其实要分开门店提交，可以手动加行、拆开数量）`
+      : `🤖 已自动拆出 ${rowCount} 家门店，请检查数字对不对再提交。`;
   } catch(e) {
     status.textContent = '⚠️ AI 识别失败: ' + e.message + '（文件还是会当附件保留，手动填就好）';
   }
