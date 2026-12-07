@@ -43,6 +43,7 @@ body{background:var(--bg);color:var(--t1);font-family:var(--font);min-height:100
 label{display:block;font-size:11px;font-weight:700;color:var(--t2);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px;}
 label .req{color:var(--red);}
 input,select,textarea{width:100%;padding:10px 12px;border:1.5px solid var(--b1);border-radius:10px;font-size:14px;font-family:var(--font);background:var(--s2);color:var(--t1);transition:all .2s;outline:none;appearance:none;}
+input[type="radio"]{width:16px;height:16px;flex-shrink:0;padding:0;appearance:auto;}
 input:focus,select:focus,textarea:focus{border-color:var(--green);background:white;box-shadow:0 0 0 3px rgba(22,101,52,.06);}
 input.err,select.err,textarea.err{border-color:var(--red);}
 textarea{resize:vertical;min-height:70px;}
@@ -348,6 +349,27 @@ textarea{resize:vertical;min-height:70px;}
       <div class="order-total" id="bulkTotalDisplay"></div>
     </div>
 
+    <div class="card">
+      <div class="card-title">这批订单要怎么提交？</div>
+      <div class="field" style="margin-bottom:10px;">
+        <label style="display:flex;align-items:center;gap:8px;font-weight:600;cursor:pointer;">
+          <input type="radio" name="bulkShipMode" value="split" checked onchange="onBulkShipModeChange()">
+          🏪 分开各店出货（一个门店一张单，像现在一样）
+        </label>
+      </div>
+      <div class="field">
+        <label style="display:flex;align-items:center;gap:8px;font-weight:600;cursor:pointer;">
+          <input type="radio" name="bulkShipMode" value="merge" onchange="onBulkShipModeChange()">
+          📦 统一送到一个仓库（合并成一张单）
+        </label>
+      </div>
+      <div class="field" id="bulkWarehouseField" style="display:none;">
+        <label>仓库 / 总仓名称</label>
+        <input type="text" id="bulkWarehouseName" placeholder="例如：AMBIENT DC BUKIT BERUNTUNG">
+      </div>
+      <div id="bulkWarehouseHint" style="font-size:12px;color:var(--t3);"></div>
+    </div>
+
     <button class="btn-primary" id="bulkSubmitBtn" onclick="submitBulkOrders()">📤 提交全部门店订单</button>
     <div class="alert alert-success" id="bulkSuccessBottom" style="margin-top:12px;"></div>
   </div>
@@ -630,9 +652,14 @@ async function parsePOBulk(file) {
     if (!res.ok) throw new Error(data.error || 'AI 识别失败');
     applyParsedBulk(data);
     const rowCount = (data.rows||[]).length;
-    status.textContent = data.merge_note
-      ? `🤖 ${data.merge_note}（如果其实要分开门店提交，可以手动加行、拆开数量）`
-      : `🤖 已自动拆出 ${rowCount} 家门店，请检查数字对不对再提交。`;
+    status.textContent = `🤖 已自动拆出 ${rowCount} 家门店，请检查数字对不对再提交。`;
+    const hint = document.getElementById('bulkWarehouseHint');
+    if (data.suggested_warehouse) {
+      document.getElementById('bulkWarehouseName').value = data.suggested_warehouse;
+      hint.textContent = `🤖 这张 PO 看起来是统一送到「${data.suggested_warehouse}」，如果是的话可以在上面选「统一送到一个仓库」。`;
+    } else if (hint) {
+      hint.textContent = '';
+    }
   } catch(e) {
     status.textContent = '⚠️ AI 识别失败: ' + e.message + '（文件还是会当附件保留，手动填就好）';
   }
@@ -740,6 +767,10 @@ function bulkPriceInput(sku, value) {
   bulkPrices[sku] = isNaN(v) ? null : v;
   recalcBulkTotal();
 }
+function onBulkShipModeChange() {
+  const mode = document.querySelector('input[name="bulkShipMode"]:checked')?.value || 'split';
+  document.getElementById('bulkWarehouseField').style.display = mode === 'merge' ? 'block' : 'none';
+}
 function recalcBulkTotal() {
   const el = document.getElementById('bulkTotalDisplay');
   if (!el) return;
@@ -804,7 +835,55 @@ async function submitBulkOrders() {
   const validRows = bulkRows.filter(r => r.outlet.trim() && bulkSkus.some(s => (r.qty[s]||0) > 0));
   if (!validRows.length) { showAlert('bulkError', '请至少填写一个门店 + 数量。'); return; }
 
+  const shipMode = document.querySelector('input[name="bulkShipMode"]:checked')?.value || 'split';
+  const warehouseName = document.getElementById('bulkWarehouseName').value.trim();
+  if (shipMode === 'merge' && !warehouseName) { showAlert('bulkError', '选了「统一送到一个仓库」，请填写仓库/总仓名称。'); return; }
+
   const btn = document.getElementById('bulkSubmitBtn');
+
+  if (shipMode === 'merge') {
+    btn.disabled = true; btn.textContent = '提交中…';
+    try {
+      const items = bulkSkus
+        .map(s => {
+          const qty = validRows.reduce((sum, r) => sum + (r.qty[s]||0), 0);
+          if (qty <= 0) return null;
+          const price = bulkPrices[s] != null ? bulkPrices[s] : null;
+          return { sku: s, ordered_qty: qty, unit_price: price, line_total: price != null ? +(qty * price).toFixed(2) : null };
+        })
+        .filter(Boolean);
+      const storeList = validRows.map(r => r.outlet.trim()).join('、');
+
+      const res = await fetch(SUPABASE_URL + '/rest/v1/orders', {
+        method: 'POST', headers: { ...H, 'Prefer': 'return=representation' },
+        body: JSON.stringify({
+          company, outlet: warehouseName, type, sales_person: loggedInName,
+          po_number: (validRows[0].po_number || '').trim() || null, po_date: poDate, status: 'submitted',
+          notes: `合并自 ${validRows.length} 家门店的配货：${storeList}`
+        })
+      });
+      const created = await res.json();
+      if (!res.ok || !created || !created[0]) throw new Error((created && (created.message || created.error)) || 'order failed');
+      const orderId = created[0].id;
+
+      await assertOk(await fetch(SUPABASE_URL + '/rest/v1/order_items', {
+        method: 'POST', headers: H,
+        body: JSON.stringify(items.map(it => ({ order_id: orderId, ...it })))
+      }));
+      if (bulkFiles.length) await uploadFileListToOrder(orderId, bulkFiles);
+
+      showAlert('bulkSuccessBottom', `✅ 已把 ${validRows.length} 家门店的配货合并成一张单，送去「${warehouseName}」。`);
+      bulkRows = []; for (let i=0;i<8;i++) bulkRows.push({ outlet:'', po_number:'', qty:{} });
+      bulkFiles = []; renderBulkFileList(); renderBulkTable();
+      document.getElementById('bulkWarehouseName').value = '';
+      loadMyOrders();
+    } catch(e) {
+      showAlert('bulkError', '提交失败: ' + e.message);
+    }
+    btn.disabled = false; btn.innerHTML = '📤 提交全部门店订单';
+    return;
+  }
+
   btn.disabled = true; btn.textContent = `提交中… (0/${validRows.length})`;
 
   let okCount = 0;
