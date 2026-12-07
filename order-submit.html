@@ -135,6 +135,8 @@ textarea{resize:vertical;min-height:70px;}
 .bulk-table input.bulk-outlet{min-width:160px;}
 .bulk-table input.bulk-po{min-width:100px;}
 .bulk-table input.bulk-qty{width:70px;text-align:right;}
+.bulk-price-row th{background:var(--s1);position:sticky;top:30px;padding-top:2px;padding-bottom:6px;}
+.bulk-table input.bulk-price{width:70px;text-align:right;font-weight:600;}
 .bulk-rm-btn{width:26px;height:26px;border:none;background:var(--red-bg);color:var(--red);border-radius:6px;cursor:pointer;font-size:14px;}
 .bulk-col-rm{cursor:pointer;color:var(--red);font-weight:800;margin-left:4px;}
 
@@ -401,6 +403,7 @@ let myOrdersCache = []; // last loaded orders for this sales person
 // bulk (multi-outlet) submit state
 let bulkSkus = [];   // e.g. ['KPM','CLM']
 let bulkRows = [];   // [{ outlet:'', po_number:'', qty:{ KPM: 10 } }]
+let bulkPrices = {}; // 单价是整张 PO、整个 SKU 共用一个价钱，不是每个门店格子各自填——{ KPM: 13.90 }
 let bulkFiles = [];
 let bulkInited = false;
 
@@ -646,7 +649,12 @@ function applyParsedBulk(data) {
   unknownCount = 0;
   bulkRows = data.rows.map(r => {
     const qty = {};
-    (r.items||[]).forEach(it => { qty[skuKeyFor(it)] = it.qty || 0; });
+    (r.items||[]).forEach(it => {
+      const key = skuKeyFor(it);
+      qty[key] = it.qty || 0;
+      // 同一张 PO 里同一个 SKU 全部门店通常是同一个价钱，取第一个读到的就好
+      if (it.unit_price != null && bulkPrices[key] == null) bulkPrices[key] = it.unit_price;
+    });
     return { outlet: r.outlet || '', po_number: r.po_number || '', qty };
   });
   for (let i=0;i<3;i++) bulkRows.push({ outlet:'', po_number:'', qty:{} });
@@ -701,6 +709,7 @@ function addBulkSkuColumn() {
 
 function removeBulkSkuColumn(sku) {
   bulkSkus = bulkSkus.filter(s=>s!==sku);
+  delete bulkPrices[sku];
   renderBulkSkuPicker();
   renderBulkTable();
 }
@@ -721,17 +730,28 @@ function bulkCellInput(idx, field, value) {
 function bulkQtyInput(idx, sku, value) {
   bulkRows[idx].qty[sku] = parseFloat(value) || 0;
 }
+function bulkPriceInput(sku, value) {
+  const v = parseFloat(value);
+  bulkPrices[sku] = isNaN(v) ? null : v;
+}
 
 function renderBulkTable() {
   const wrap = document.getElementById('bulkTableWrap');
   if (!bulkSkus.length) { wrap.innerHTML = '<div class="empty" style="padding:16px;"><p>先在上面加至少一个 SKU。</p></div>'; return; }
   wrap.innerHTML = `
     <table class="bulk-table">
-      <thead><tr>
-        <th>门店 Outlet</th><th>PO 编号</th>
-        ${bulkSkus.map(s=>`<th>${escH(s)} <span class="bulk-col-rm" onclick="removeBulkSkuColumn('${escH(s)}')">×</span></th>`).join('')}
-        <th></th>
-      </tr></thead>
+      <thead>
+        <tr>
+          <th>门店 Outlet</th><th>PO 编号</th>
+          ${bulkSkus.map(s=>`<th>${escH(s)} <span class="bulk-col-rm" onclick="removeBulkSkuColumn('${escH(s)}')">×</span></th>`).join('')}
+          <th></th>
+        </tr>
+        <tr class="bulk-price-row">
+          <th colspan="2" style="text-align:right;font-weight:700;">单价 RM（整个 SKU 共用一个价）</th>
+          ${bulkSkus.map(s=>`<th><input type="number" class="bulk-price" min="0" step="0.01" placeholder="单价" value="${bulkPrices[s]??''}" oninput="bulkPriceInput('${escH(s)}',this.value)"></th>`).join('')}
+          <th></th>
+        </tr>
+      </thead>
       <tbody>${bulkRows.map((r,idx) => `
         <tr>
           <td><input type="text" class="bulk-outlet" value="${escH(r.outlet)}" placeholder="门店名称" oninput="bulkCellInput(${idx},'outlet',this.value)"></td>
@@ -774,7 +794,11 @@ async function submitBulkOrders() {
     try {
       const items = bulkSkus
         .filter(s => (row.qty[s]||0) > 0)
-        .map(s => ({ sku: s, ordered_qty: row.qty[s], unit_price: null, line_total: null }));
+        .map(s => {
+          const price = bulkPrices[s] != null ? bulkPrices[s] : null;
+          const qty = row.qty[s];
+          return { sku: s, ordered_qty: qty, unit_price: price, line_total: price != null ? +(qty * price).toFixed(2) : null };
+        });
 
       const res = await fetch(SUPABASE_URL + '/rest/v1/orders', {
         method: 'POST', headers: { ...H, 'Prefer': 'return=representation' },
