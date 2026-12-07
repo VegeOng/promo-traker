@@ -1117,7 +1117,7 @@ function renderUnifiedSku(){
   (wxOrders||[]).filter(o=>matchesPeriod(lastPeriod, o.y, o.ym, o.ymd)).forEach(o=>{
     (o.products||[]).forEach(p=>{
       const sku = mapWxSku(p);
-      if(totals[sku.category]) totals[sku.category].wx += Number(p.sku_cnt)||0;
+      if(totals[sku.category]) totals[sku.category].wx += (Number(p.sku_cnt)||0) * sku.units;
     });
   });
 
