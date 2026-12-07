@@ -345,6 +345,7 @@ textarea{resize:vertical;min-height:70px;}
       <div class="card-title">各门店数量</div>
       <div id="bulkTableWrap" style="overflow-x:auto;"></div>
       <button class="add-row-btn" onclick="addBulkRow()">＋ 加一行门店</button>
+      <div class="order-total" id="bulkTotalDisplay"></div>
     </div>
 
     <button class="btn-primary" id="bulkSubmitBtn" onclick="submitBulkOrders()">📤 提交全部门店订单</button>
@@ -729,15 +730,28 @@ function bulkCellInput(idx, field, value) {
 }
 function bulkQtyInput(idx, sku, value) {
   bulkRows[idx].qty[sku] = parseFloat(value) || 0;
+  recalcBulkTotal();
 }
 function bulkPriceInput(sku, value) {
   const v = parseFloat(value);
   bulkPrices[sku] = isNaN(v) ? null : v;
+  recalcBulkTotal();
+}
+function recalcBulkTotal() {
+  const el = document.getElementById('bulkTotalDisplay');
+  if (!el) return;
+  let total = 0, hasPrice = false;
+  bulkRows.forEach(r => bulkSkus.forEach(s => {
+    const qty = r.qty[s] || 0;
+    const price = bulkPrices[s];
+    if (qty > 0 && price != null) { hasPrice = true; total += qty * price; }
+  }));
+  el.textContent = hasPrice ? ('订单总额 (估): RM ' + total.toFixed(2)) : '';
 }
 
 function renderBulkTable() {
   const wrap = document.getElementById('bulkTableWrap');
-  if (!bulkSkus.length) { wrap.innerHTML = '<div class="empty" style="padding:16px;"><p>先在上面加至少一个 SKU。</p></div>'; return; }
+  if (!bulkSkus.length) { wrap.innerHTML = '<div class="empty" style="padding:16px;"><p>先在上面加至少一个 SKU。</p></div>'; recalcBulkTotal(); return; }
   wrap.innerHTML = `
     <table class="bulk-table">
       <thead>
@@ -761,6 +775,7 @@ function renderBulkTable() {
         </tr>`).join('')}
       </tbody>
     </table>`;
+  recalcBulkTotal();
 }
 
 function handleBulkFilesPicked(input) {
