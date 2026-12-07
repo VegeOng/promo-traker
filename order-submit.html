@@ -369,6 +369,17 @@ const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 const H = { 'apikey': SUPABASE_KEY, 'Authorization': 'Bearer ' + SUPABASE_KEY, 'Content-Type': 'application/json' };
 const supa = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
+// fetch() 本身不会因为 400/500 就 reject，不检查的话写入失败也会被当成成功。
+// 关键的写入都要过这一关再继续。
+async function assertOk(res) {
+  if (!res.ok) {
+    let msg = res.statusText;
+    try { const j = await res.json(); msg = j.message || j.error || JSON.stringify(j); } catch(e) {}
+    throw new Error(msg);
+  }
+  return res;
+}
+
 function lsGet(key) {
   const raw = localStorage.getItem(key);
   if (!raw) return null;
@@ -650,10 +661,10 @@ async function uploadFileListToOrder(orderId, filesArr) {
     const { error: upErr } = await supa.storage.from('order-attachments').upload(path, f, { upsert:false });
     if (upErr) { console.warn('upload failed', upErr); continue; }
     const { data: urlData } = supa.storage.from('order-attachments').getPublicUrl(path);
-    await fetch(SUPABASE_URL + '/rest/v1/order_files', {
+    await assertOk(await fetch(SUPABASE_URL + '/rest/v1/order_files', {
       method: 'POST', headers: H,
       body: JSON.stringify({ order_id: orderId, file_url: urlData.publicUrl, file_name: f.name, file_type: fileTypeOf(f), uploaded_by: loggedInName })
-    });
+    }));
   }
 }
 async function uploadFilesForOrder(orderId) {
@@ -770,13 +781,13 @@ async function submitBulkOrders() {
         body: JSON.stringify({ company, outlet: row.outlet.trim(), type, sales_person: loggedInName, po_number: row.po_number.trim(), po_date: poDate, status: 'submitted' })
       });
       const created = await res.json();
-      if (!res.ok || !created || !created[0]) throw new Error('order failed');
+      if (!res.ok || !created || !created[0]) throw new Error((created && (created.message || created.error)) || 'order failed');
       const orderId = created[0].id;
 
-      await fetch(SUPABASE_URL + '/rest/v1/order_items', {
+      await assertOk(await fetch(SUPABASE_URL + '/rest/v1/order_items', {
         method: 'POST', headers: H,
         body: JSON.stringify(items.map(it => ({ order_id: orderId, ...it })))
-      });
+      }));
       if (bulkFiles.length) await uploadFileListToOrder(orderId, bulkFiles);
 
       okCount++;
@@ -822,14 +833,14 @@ async function submitOrder() {
     let orderId;
     if (editingOrderId) {
       orderId = editingOrderId;
-      await fetch(SUPABASE_URL + '/rest/v1/orders?id=eq.' + orderId, {
+      await assertOk(await fetch(SUPABASE_URL + '/rest/v1/orders?id=eq.' + orderId, {
         method: 'PATCH', headers: H,
         body: JSON.stringify({
           company, outlet, type, po_number: poNumber, po_date: poDate, notes,
           status: 'submitted', updated_at: new Date().toISOString()
         })
-      });
-      await fetch(SUPABASE_URL + '/rest/v1/order_items?order_id=eq.' + orderId, { method: 'DELETE', headers: H });
+      }));
+      await assertOk(await fetch(SUPABASE_URL + '/rest/v1/order_items?order_id=eq.' + orderId, { method: 'DELETE', headers: H }));
     } else {
       const res = await fetch(SUPABASE_URL + '/rest/v1/orders', {
         method: 'POST', headers: { ...H, 'Prefer': 'return=representation' },
@@ -841,7 +852,7 @@ async function submitOrder() {
     }
 
     const itemPayload = items.map(it => ({ order_id: orderId, sku: it.sku, ordered_qty: it.ordered_qty, unit_price: it.unit_price, line_total: it.line_total }));
-    await fetch(SUPABASE_URL + '/rest/v1/order_items', { method: 'POST', headers: H, body: JSON.stringify(itemPayload) });
+    await assertOk(await fetch(SUPABASE_URL + '/rest/v1/order_items', { method: 'POST', headers: H, body: JSON.stringify(itemPayload) }));
 
     await uploadFilesForOrder(orderId);
 
@@ -974,7 +985,7 @@ async function deleteMyOrder(orderId, ref) {
     if (files && files.length) {
       await supa.storage.from('order-attachments').remove(files.map(f => `${orderId}/${f.name}`));
     }
-    await fetch(SUPABASE_URL + '/rest/v1/orders?id=eq.' + orderId, { method: 'DELETE', headers: H });
+    await assertOk(await fetch(SUPABASE_URL + '/rest/v1/orders?id=eq.' + orderId, { method: 'DELETE', headers: H }));
     loadMyOrders();
   } catch(e) {
     alert('删除失败: ' + e.message);
@@ -1007,10 +1018,10 @@ async function sendSalesMessage(orderId) {
   if (!body) return;
   ta.disabled = true;
   try {
-    await fetch(SUPABASE_URL + '/rest/v1/order_messages', {
+    await assertOk(await fetch(SUPABASE_URL + '/rest/v1/order_messages', {
       method: 'POST', headers: H,
       body: JSON.stringify({ order_id: orderId, author_name: loggedInName, author_role: 'sales', body })
-    });
+    }));
     loadMyOrders();
   } catch(e) { alert('发送失败: ' + e.message); ta.disabled = false; }
 }

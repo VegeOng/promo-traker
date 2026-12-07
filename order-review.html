@@ -600,10 +600,10 @@ async function sendReviewMessage(orderId) {
   if (!body) return;
   ta.disabled = true;
   try {
-    await fetch(SUPABASE_URL + '/rest/v1/order_messages', {
+    await assertOk(await fetch(SUPABASE_URL + '/rest/v1/order_messages', {
       method: 'POST', headers: H,
       body: JSON.stringify({ order_id: orderId, author_name: reviewName, author_role: reviewRole, body })
-    });
+    }));
     refreshActiveTab();
   } catch(e) { alert('发送失败: ' + e.message); ta.disabled = false; }
 }
@@ -625,10 +625,10 @@ async function approveOrder(orderId) {
       method: 'PATCH', headers: H,
       body: JSON.stringify(patch)
     }));
-    await fetch(SUPABASE_URL + '/rest/v1/order_messages', {
+    await assertOk(await fetch(SUPABASE_URL + '/rest/v1/order_messages', {
       method: 'POST', headers: H,
       body: JSON.stringify({ order_id: orderId, author_name: reviewName, author_role: reviewRole, body: noteBody })
-    });
+    }));
     showAlert('queueSuccess', `✅ 订单 ORD-${String(orderId).padStart(5,'0')} ${isFinal?'库存已确认，转开单部':'财务已过，转生产部'}。`);
     refreshActiveTab();
   } catch(e) { showAlert('queueError', '操作失败: ' + e.message); }
@@ -653,10 +653,10 @@ async function confirmBlock() {
       method: 'PATCH', headers: H,
       body: JSON.stringify({ status: 'blocked', reviewed_by: reviewName, reviewed_role: reviewRole, reviewed_at: new Date().toISOString() })
     }));
-    await fetch(SUPABASE_URL + '/rest/v1/order_messages', {
+    await assertOk(await fetch(SUPABASE_URL + '/rest/v1/order_messages', {
       method: 'POST', headers: H,
       body: JSON.stringify({ order_id: orderId, author_name: reviewName, author_role: reviewRole, body: reason })
-    });
+    }));
     showAlert('queueSuccess', `❌ 订单 ORD-${String(orderId).padStart(5,'0')} 已标记不可出货。`);
     refreshActiveTab();
   } catch(e) { showAlert('queueError', '操作失败: ' + e.message); }
@@ -665,18 +665,18 @@ async function confirmBlock() {
 // 订单一旦出货，附件(PO截图/PDF)就不再需要留着占空间，自动从 storage 清掉
 async function deleteOrderAttachments(orderId) {
   try {
-    const listRes = await fetch(SUPABASE_URL + '/storage/v1/object/list/order-attachments', {
+    const listRes = await assertOk(await fetch(SUPABASE_URL + '/storage/v1/object/list/order-attachments', {
       method: 'POST', headers: H,
       body: JSON.stringify({ prefix: orderId + '/', limit: 100, offset: 0 })
-    });
+    }));
     const files = await listRes.json();
     if (Array.isArray(files) && files.length) {
-      await fetch(SUPABASE_URL + '/storage/v1/object/order-attachments', {
+      await assertOk(await fetch(SUPABASE_URL + '/storage/v1/object/order-attachments', {
         method: 'DELETE', headers: H,
         body: JSON.stringify({ prefixes: files.map(f => orderId + '/' + f.name) })
-      });
+      }));
     }
-    await fetch(SUPABASE_URL + '/rest/v1/order_files?order_id=eq.' + orderId, { method: 'DELETE', headers: H });
+    await assertOk(await fetch(SUPABASE_URL + '/rest/v1/order_files?order_id=eq.' + orderId, { method: 'DELETE', headers: H }));
   } catch(e) { console.warn('deleteOrderAttachments failed', e); }
 }
 
@@ -712,11 +712,11 @@ async function confirmShip(orderId) {
       updates.push({ itemId, shippedQty });
     }
     for (const u of updates) {
-      await fetch(SUPABASE_URL + '/rest/v1/order_items?id=eq.' + u.itemId, {
+      await assertOk(await fetch(SUPABASE_URL + '/rest/v1/order_items?id=eq.' + u.itemId, {
         method: 'PATCH', headers: H, body: JSON.stringify({ shipped_qty: u.shippedQty })
-      });
+      }));
     }
-    const itemsRes = await fetch(SUPABASE_URL + '/rest/v1/order_items?order_id=eq.' + orderId, { headers: H });
+    const itemsRes = await assertOk(await fetch(SUPABASE_URL + '/rest/v1/order_items?order_id=eq.' + orderId, { headers: H }));
     const freshItems = await itemsRes.json();
     freshItems.forEach(it => {
       if (it.unit_price != null) {
@@ -733,10 +733,10 @@ async function confirmShip(orderId) {
       })
     }));
     await deleteOrderAttachments(orderId);
-    await fetch(SUPABASE_URL + '/rest/v1/order_messages', {
+    await assertOk(await fetch(SUPABASE_URL + '/rest/v1/order_messages', {
       method: 'POST', headers: H,
       body: JSON.stringify({ order_id: orderId, author_name: reviewName, author_role: reviewRole, body: `🚚 已出货 (Invoice ${invNo}${shippingMethod?' · 运输方式: '+shippingMethod:''})` })
-    });
+    }));
     showAlert('shipSuccess', `🚚 订单 ORD-${String(orderId).padStart(5,'0')} 已确认出货。`);
     refreshActiveTab();
   } catch(e) {
