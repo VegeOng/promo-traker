@@ -217,6 +217,9 @@
   .role-badge.sales { background: var(--blue-light); color: var(--blue); }
   .role-badge.marketing { background: #fdf4ff; color: #7e22ce; }
   .role-badge.merchandiser { background: #fff7ed; color: #c2410c; }
+  .role-badge.finance { background: #eff6ff; color: #1d4ed8; }
+  .role-badge.production { background: #fffbeb; color: #d97706; }
+  .role-badge.invoicing { background: #f5f3ff; color: #7c3aed; }
   .phone-badge { font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 20px; }
   .phone-badge.set { background: var(--blue-light); color: var(--blue); }
   .phone-badge.unset { background: #f3f4f6; color: var(--muted); }
@@ -565,6 +568,9 @@
           <option value="marketing">Marketing</option>
           <option value="china">China</option>
           <option value="merchandiser">Merchandiser</option>
+          <option value="finance">Finance (Order Review)</option>
+          <option value="production">Production (Order Review)</option>
+          <option value="invoicing">Invoicing (Order Review)</option>
         </select>
         <button class="btn-add" onclick="addMember()">+ Add</button>
       </div>
@@ -1081,7 +1087,7 @@ function renderMembers(){
   list.innerHTML=members.map(m=>`
     <div class="member-row" id="mrow-${m.id}" style="${m.active===false?'opacity:.5;background:#f9fafb':''}">
       <span class="m-name">${m.name}${m.active===false?' <span style="font-size:10px;background:#fee2e2;color:#dc2626;padding:2px 7px;border-radius:10px;font-weight:700">INACTIVE</span>':''}</span>
-      <span class="role-badge ${m.role||'sales'}">${m.role==='marketing'?'Marketing':m.role==='china'?'China':m.role==='merchandiser'?'Merchandiser':'Sales'}</span>
+      <span class="role-badge ${m.role||'sales'}">${m.role==='marketing'?'Marketing':m.role==='china'?'China':m.role==='merchandiser'?'Merchandiser':m.role==='finance'?'Finance':m.role==='production'?'Production':m.role==='invoicing'?'Invoicing':'Sales'}</span>
       <span class="pw-badge ${m.password?'set':'unset'}">${m.password?'✓ Password':'⚠ No password'}</span>
       <span class="kpi-badge">KPI: RM ${Number(m.monthly_kpi||0).toLocaleString()}</span>
       <span class="phone-badge ${m.phone?'set':'unset'}">${m.phone?'📞 '+escHtml(m.phone):'⚠ No phone'}</span>
@@ -1110,6 +1116,9 @@ function renderMembers(){
           <option value="marketing" ${m.role==='marketing'?'selected':''}>Marketing</option>
           <option value="china" ${m.role==='china'?'selected':''}>China</option>
           <option value="merchandiser" ${m.role==='merchandiser'?'selected':''}>Merchandiser</option>
+          <option value="finance" ${m.role==='finance'?'selected':''}>Finance (Order Review)</option>
+          <option value="production" ${m.role==='production'?'selected':''}>Production (Order Review)</option>
+          <option value="invoicing" ${m.role==='invoicing'?'selected':''}>Invoicing (Order Review)</option>
         </select>
         <button class="btn-save" onclick="saveRole(${m.id})">Save</button>
         <button class="btn-cancel" onclick="toggleRoleEdit(${m.id})">Cancel</button>

@@ -43,6 +43,7 @@ body{background:var(--bg);color:var(--t1);font-family:var(--font);min-height:100
 label{display:block;font-size:11px;font-weight:700;color:var(--t2);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px;}
 label .req{color:var(--red);}
 input,select,textarea{width:100%;padding:10px 12px;border:1.5px solid var(--b1);border-radius:10px;font-size:14px;font-family:var(--font);background:var(--s2);color:var(--t1);transition:all .2s;outline:none;appearance:none;}
+input[type="radio"]{width:16px;height:16px;flex-shrink:0;padding:0;appearance:auto;}
 input:focus,select:focus,textarea:focus{border-color:var(--green);background:white;box-shadow:0 0 0 3px rgba(22,101,52,.06);}
 input.err,select.err,textarea.err{border-color:var(--red);}
 textarea{resize:vertical;min-height:70px;}
@@ -135,6 +136,8 @@ textarea{resize:vertical;min-height:70px;}
 .bulk-table input.bulk-outlet{min-width:160px;}
 .bulk-table input.bulk-po{min-width:100px;}
 .bulk-table input.bulk-qty{width:70px;text-align:right;}
+.bulk-price-row th{background:var(--s1);position:sticky;top:30px;padding-top:2px;padding-bottom:6px;}
+.bulk-table input.bulk-price{width:70px;text-align:right;font-weight:600;}
 .bulk-rm-btn{width:26px;height:26px;border:none;background:var(--red-bg);color:var(--red);border-radius:6px;cursor:pointer;font-size:14px;}
 .bulk-col-rm{cursor:pointer;color:var(--red);font-weight:800;margin-left:4px;}
 
@@ -199,9 +202,9 @@ textarea{resize:vertical;min-height:70px;}
 
 <!-- TAB BAR -->
 <div class="tab-bar">
-  <button class="tab-btn active" id="tabbtn-submit" onclick="switchTab('submit',this)">📝 提交新订单</button>
-  <button class="tab-btn" id="tabbtn-bulk" onclick="switchTab('bulk',this)">📑 批量提交 (多门店)</button>
-  <button class="tab-btn" id="tabbtn-mine" onclick="switchTab('mine',this)">📋 我的订单</button>
+  <button class="tab-btn active" id="tabbtn-submit" onclick="switchTab('submit',this)">📝 Submit New Order</button>
+  <button class="tab-btn" id="tabbtn-bulk" onclick="switchTab('bulk',this)">📑 Bulk Submit (Multi-Outlet)</button>
+  <button class="tab-btn" id="tabbtn-mine" onclick="switchTab('mine',this)">📋 My Orders</button>
 </div>
 
 <div class="main">
@@ -209,25 +212,25 @@ textarea{resize:vertical;min-height:70px;}
   <!-- ══ TAB 1: NEW ORDER ══ -->
   <div class="panel active" id="panel-submit">
     <div class="page-title">
-      <h2>📝 提交新订单</h2>
-      <p>填写客户 PO 信息，附上订单截图/PDF，提交给财务及生产部审核。</p>
+      <h2>📝 Submit New Order</h2>
+      <p>Fill in the customer PO details, attach the order screenshot/PDF, and submit for Finance and Production review.</p>
     </div>
     <div class="alert alert-success" id="submitSuccess"></div>
     <div class="alert alert-error" id="submitError"></div>
     <div class="alert alert-edit" id="editBanner" style="display:none;">
-      ✏️ 正在修改订单 <strong id="editingRef"></strong>，提交后会重新进入「已提交」状态重新审核。
-      <button class="btn-cancel" style="margin-left:10px;padding:4px 10px;" onclick="cancelEdit()">取消修改</button>
+      ✏️ Editing order <strong id="editingRef"></strong> — resubmitting will set it back to "Submitted" for re-review.
+      <button class="btn-cancel" style="margin-left:10px;padding:4px 10px;" onclick="cancelEdit()">Cancel Edit</button>
     </div>
 
     <div class="card">
-      <div class="card-title">基本信息</div>
+      <div class="card-title">Basic Info</div>
       <div class="row2">
         <div class="field">
-          <label>销售员</label>
+          <label>Sales Rep</label>
           <div class="name-display" id="nameDisplay">—</div>
         </div>
         <div class="field">
-          <label>类型 Type <span class="req">*</span></label>
+          <label>Type <span class="req">*</span></label>
           <select id="f_type">
             <option value="MT">MT</option>
             <option value="GT">GT</option>
@@ -237,73 +240,73 @@ textarea{resize:vertical;min-height:70px;}
       </div>
       <div class="row2">
         <div class="field">
-          <label>客户公司 Company <span class="req">*</span></label>
+          <label>Customer Company <span class="req">*</span></label>
           <input type="text" id="f_company" list="companyList" placeholder="e.g. AEON CO.">
           <datalist id="companyList"></datalist>
         </div>
         <div class="field">
-          <label>门店 / 仓点 Outlet</label>
+          <label>Outlet / Warehouse</label>
           <input type="text" id="f_outlet" list="outletList" placeholder="e.g. BANDAR UTAMA">
           <datalist id="outletList"></datalist>
         </div>
       </div>
       <div class="row2">
         <div class="field">
-          <label>客户 PO 编号</label>
+          <label>Customer PO Number</label>
           <input type="text" id="f_po_number" placeholder="PO Number">
         </div>
         <div class="field">
-          <label>PO 日期</label>
+          <label>PO Date</label>
           <input type="date" id="f_po_date">
         </div>
       </div>
     </div>
 
     <div class="card">
-      <div class="card-title">附件 (图片 / PDF)</div>
+      <div class="card-title">Attachments (Image / PDF)</div>
       <div class="file-drop" onclick="document.getElementById('f_files').click()">
         <input type="file" id="f_files" multiple accept="image/*,.pdf" onchange="handleFilesPicked(this)">
-        📎 点击选择文件，或拍照上传 PO 截图 / PDF（会自动用 AI 读取填表）
+        📎 Click to select a file, or take a photo of the PO screenshot/PDF (AI will auto-read and fill the form)
       </div>
       <div class="file-list" id="fileList"></div>
       <div id="parseStatusSingle" style="font-size:12px;color:var(--t3);margin-top:8px;"></div>
     </div>
 
     <div class="card">
-      <div class="card-title">订单明细 SKU</div>
+      <div class="card-title">Order Items (SKU)</div>
       <div class="item-header">
-        <span>SKU</span><span>数量</span><span>单价 (选填)</span><span>小计</span><span></span>
+        <span>SKU</span><span>Qty</span><span>Unit Price (optional)</span><span>Subtotal</span><span></span>
       </div>
       <div id="itemRows"></div>
-      <button class="add-row-btn" onclick="addItemRow()">＋ 加一行 SKU</button>
+      <button class="add-row-btn" onclick="addItemRow()">＋ Add SKU Row</button>
       <div class="order-total" id="orderTotalDisplay"></div>
     </div>
 
     <div class="card">
-      <div class="card-title">备注</div>
+      <div class="card-title">Notes</div>
       <div class="field">
-        <textarea id="f_notes" placeholder="给财务 / 生产部的补充说明（选填）"></textarea>
+        <textarea id="f_notes" placeholder="Additional notes for Finance / Production (optional)"></textarea>
       </div>
     </div>
 
-    <button class="btn-primary" id="submitBtn" onclick="submitOrder()">📤 提交订单</button>
+    <button class="btn-primary" id="submitBtn" onclick="submitOrder()">📤 Submit Order</button>
     <div class="alert alert-success" id="submitSuccessBottom" style="margin-top:12px;"></div>
   </div>
 
   <!-- ══ TAB 2: BULK SUBMIT (MULTI-OUTLET) ══ -->
   <div class="panel" id="panel-bulk">
     <div class="page-title">
-      <h2>📑 批量提交 (多门店)</h2>
-      <p>同一个客户（比如 AEON）一次要下好几十家门店的单，不用一张一张重填，这里填一次公司/SKU，门店逐行填数量就好。</p>
+      <h2>📑 Bulk Submit (Multi-Outlet)</h2>
+      <p>When placing orders for dozens of outlets under the same customer (e.g. AEON) at once, you don't need to refill each one — enter the company/SKU once here, then just fill in the quantity row by row per outlet.</p>
     </div>
     <div class="alert alert-success" id="bulkSuccess"></div>
     <div class="alert alert-error" id="bulkError"></div>
 
     <div class="card">
-      <div class="card-title">基本信息</div>
+      <div class="card-title">Basic Info</div>
       <div class="row2">
         <div class="field">
-          <label>类型 Type <span class="req">*</span></label>
+          <label>Type <span class="req">*</span></label>
           <select id="bulk_type">
             <option value="MT">MT</option>
             <option value="GT">GT</option>
@@ -311,49 +314,71 @@ textarea{resize:vertical;min-height:70px;}
           </select>
         </div>
         <div class="field">
-          <label>PO 日期 (每行门店共用)</label>
+          <label>PO Date (shared across all outlet rows)</label>
           <input type="date" id="bulk_po_date">
         </div>
       </div>
       <div class="field">
-        <label>客户公司 Company <span class="req">*</span></label>
+        <label>Customer Company <span class="req">*</span></label>
         <input type="text" id="bulk_company" list="companyList" placeholder="e.g. AEON CO.">
       </div>
     </div>
 
     <div class="card">
-      <div class="card-title">附件 (图片 / PDF，整批共用)</div>
+      <div class="card-title">Attachments (Image / PDF, shared for the whole batch)</div>
       <div class="file-drop" onclick="document.getElementById('bulk_files').click()">
         <input type="file" id="bulk_files" multiple accept="image/*,.pdf" onchange="handleBulkFilesPicked(this)">
-        📎 点击选择文件（比如整批 PO 汇总表，会自动用 AI 读取拆门店）
+        📎 Click to select a file (e.g. a consolidated PO summary — AI will auto-split it by outlet)
       </div>
       <div class="file-list" id="bulkFileList"></div>
       <div id="parseStatusBulk" style="font-size:12px;color:var(--t3);margin-top:8px;"></div>
     </div>
 
     <div class="card">
-      <div class="card-title">本次要下的 SKU</div>
+      <div class="card-title">SKUs for This Order</div>
       <div class="row2">
         <select id="bulkSkuPicker"></select>
-        <button class="btn-outline" onclick="addBulkSkuColumn()">＋ 加这个 SKU</button>
+        <button class="btn-outline" onclick="addBulkSkuColumn()">＋ Add This SKU</button>
       </div>
     </div>
 
     <div class="card">
-      <div class="card-title">各门店数量</div>
+      <div class="card-title">Quantity per Outlet</div>
       <div id="bulkTableWrap" style="overflow-x:auto;"></div>
-      <button class="add-row-btn" onclick="addBulkRow()">＋ 加一行门店</button>
+      <button class="add-row-btn" onclick="addBulkRow()">＋ Add Outlet Row</button>
+      <div class="order-total" id="bulkTotalDisplay"></div>
     </div>
 
-    <button class="btn-primary" id="bulkSubmitBtn" onclick="submitBulkOrders()">📤 提交全部门店订单</button>
+    <div class="card">
+      <div class="card-title">How should this batch be submitted?</div>
+      <div class="field" style="margin-bottom:10px;">
+        <label style="display:flex;align-items:center;gap:8px;font-weight:600;cursor:pointer;">
+          <input type="radio" name="bulkShipMode" value="split" checked onchange="onBulkShipModeChange()">
+          🏪 Ship separately per outlet (one order per outlet, as before)
+        </label>
+      </div>
+      <div class="field">
+        <label style="display:flex;align-items:center;gap:8px;font-weight:600;cursor:pointer;">
+          <input type="radio" name="bulkShipMode" value="merge" onchange="onBulkShipModeChange()">
+          📦 Consolidate to one warehouse (merge into a single order)
+        </label>
+      </div>
+      <div class="field" id="bulkWarehouseField" style="display:none;">
+        <label>Warehouse / Central Warehouse Name</label>
+        <input type="text" id="bulkWarehouseName" placeholder="e.g. AMBIENT DC BUKIT BERUNTUNG">
+      </div>
+      <div id="bulkWarehouseHint" style="font-size:12px;color:var(--t3);"></div>
+    </div>
+
+    <button class="btn-primary" id="bulkSubmitBtn" onclick="submitBulkOrders()">📤 Submit All Outlet Orders</button>
     <div class="alert alert-success" id="bulkSuccessBottom" style="margin-top:12px;"></div>
   </div>
 
   <!-- ══ TAB 3: MY ORDERS ══ -->
   <div class="panel" id="panel-mine">
     <div class="page-title">
-      <h2>📋 我的订单</h2>
-      <p>查看每一张订单目前的状态，有留言会在这里显示。</p>
+      <h2>📋 My Orders</h2>
+      <p>View the current status of each order; any messages will show up here.</p>
     </div>
     <div id="myOrdersList"><div class="loading">Loading…</div></div>
   </div>
@@ -368,6 +393,17 @@ const SUPABASE_URL = 'https://wjhgezvrxlhpexocfsea.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndqaGdlenZyeGxocGV4b2Nmc2VhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg1MDU4NzgsImV4cCI6MjA5NDA4MTg3OH0.jENcrgEDYDlSRUCqve-T6rxYRJfz-dnZQHnXpPLJ_RE';
 const H = { 'apikey': SUPABASE_KEY, 'Authorization': 'Bearer ' + SUPABASE_KEY, 'Content-Type': 'application/json' };
 const supa = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+// fetch() does not reject on 400/500 responses by itself — without this check, a failed write
+// would silently be treated as a success. Every critical write must pass through this first.
+async function assertOk(res) {
+  if (!res.ok) {
+    let msg = res.statusText;
+    try { const j = await res.json(); msg = j.message || j.error || JSON.stringify(j); } catch(e) {}
+    throw new Error(msg);
+  }
+  return res;
+}
 
 function lsGet(key) {
   const raw = localStorage.getItem(key);
@@ -390,6 +426,7 @@ let myOrdersCache = []; // last loaded orders for this sales person
 // bulk (multi-outlet) submit state
 let bulkSkus = [];   // e.g. ['KPM','CLM']
 let bulkRows = [];   // [{ outlet:'', po_number:'', qty:{ KPM: 10 } }]
+let bulkPrices = {}; // Unit price is shared across the whole PO per SKU, not entered per outlet cell — { KPM: 13.90 }
 let bulkFiles = [];
 let bulkInited = false;
 
@@ -397,7 +434,7 @@ let bulkInited = false;
 // INIT
 // ══════════════════════════════════════════
 window.addEventListener('load', async () => {
-  document.getElementById('nameDisplay').textContent = loggedInName || '(未登入，请先从首页登入)';
+  document.getElementById('nameDisplay').textContent = loggedInName || '(Not logged in — please log in from the Hub first)';
   document.getElementById('f_po_date').value = new Date().toISOString().slice(0,10);
   document.getElementById('bulk_po_date').value = new Date().toISOString().slice(0,10);
   await Promise.all([loadSkus(), loadCompanies()]);
@@ -430,7 +467,7 @@ async function loadCompanies() {
     const res = await fetch(SUPABASE_URL + '/rest/v1/customers?order=name.asc&select=name,salesperson', { headers: H });
     const data = await res.json();
     if (Array.isArray(data)) {
-      // 只显示分配给自己的客户 + 还没分配的，避免看到别的销售员客户
+      // Only show customers assigned to me + unassigned ones, so I don't see other reps' customers
       const mine = data.filter(d => !d.salesperson || d.salesperson.toUpperCase() === loggedInName.toUpperCase());
       companyList = mine.map(d => d.name);
     }
@@ -439,9 +476,9 @@ async function loadCompanies() {
 }
 
 function skuOptions(selected) {
-  let opts = `<option value="">— 选 SKU —</option>`;
+  let opts = `<option value="">— Select SKU —</option>`;
   skuList.forEach(s => { opts += `<option value="${escH(s.sku_name)}" data-price="${s.sell_price??''}" ${s.sku_name===selected?'selected':''}>${escH(s.sku_name)}</option>`; });
-  opts += `<option value="__other__">其他…</option>`;
+  opts += `<option value="__other__">Other…</option>`;
   return opts;
 }
 
@@ -453,8 +490,8 @@ function addItemRow(skuVal, qtyVal, priceVal, skipAutofillPrice) {
   wrap.className = 'item-row';
   wrap.innerHTML = `
     <select class="it-sku" onchange="handleSkuChange(this)">${skuOptions(skuVal||'')}</select>
-    <input type="number" class="it-qty" placeholder="数量" min="0" step="1" value="${qtyVal??''}" oninput="recalcTotal()">
-    <input type="number" class="it-price" placeholder="单价" min="0" step="0.01" value="${priceVal??''}" oninput="recalcTotal()">
+    <input type="number" class="it-qty" placeholder="Qty" min="0" step="1" value="${qtyVal??''}" oninput="recalcTotal()">
+    <input type="number" class="it-price" placeholder="Unit Price" min="0" step="0.01" value="${priceVal??''}" oninput="recalcTotal()">
     <div class="line-total it-linetotal">—</div>
     <button class="rm-btn" onclick="removeItemRow(this)">×</button>`;
   document.getElementById('itemRows').appendChild(wrap);
@@ -462,8 +499,9 @@ function addItemRow(skuVal, qtyVal, priceVal, skipAutofillPrice) {
     const sel = wrap.querySelector('.it-sku');
     const opt = Array.from(sel.options).find(o=>o.value===skuVal);
     if (!opt) handleSkuChange(sel, skuVal);
-    // 从 PO 读出来的订单行绝不套用我们自己的目录价当默认值 —— 每张 PO 的单价都不一样，
-    // 读不到就留空让人自己填，不能悄悄顶一个可能不对的价格上去。
+    // Order lines read from a PO must never fall back to our own catalog price as a default —
+    // every PO's unit price differs. If it can't be read, leave it blank for manual entry;
+    // never silently substitute a price that might be wrong.
     else if (!skipAutofillPrice && (priceVal===undefined || priceVal===null)) autofillPrice(wrap);
   }
   recalcTotal();
@@ -472,10 +510,10 @@ function addItemRow(skuVal, qtyVal, priceVal, skipAutofillPrice) {
 function handleSkuChange(sel, forceVal) {
   // forceVal is only passed when addItemRow couldn't find a matching <option> for a
   // pre-filled value (e.g. AI-extracted SKU with no match) — always convert to a free-text
-  // input in that case, not just when the user themselves picked "其他…".
+  // input in that case, not just when the user themselves picked "Other…".
   if (sel.value === '__other__' || forceVal !== undefined) {
     const input = document.createElement('input');
-    input.type = 'text'; input.className = 'it-sku'; input.placeholder = '输入 SKU 名称';
+    input.type = 'text'; input.className = 'it-sku'; input.placeholder = 'Enter SKU name';
     if (forceVal) input.value = forceVal;
     sel.parentNode.replaceChild(input, sel);
     recalcTotal();
@@ -496,7 +534,7 @@ function autofillPrice(row) {
 }
 
 function removeItemRow(btn) {
-  if (document.querySelectorAll('.item-row').length <= 1) { alert('至少需要一行 SKU。'); return; }
+  if (document.querySelectorAll('.item-row').length <= 1) { alert('At least one SKU row is required.'); return; }
   btn.closest('.item-row').remove();
   recalcTotal();
 }
@@ -513,7 +551,7 @@ function recalcTotal() {
       if (lt) lt.textContent = 'RM ' + (qty*price).toFixed(2);
     } else if (lt) lt.textContent = '—';
   });
-  document.getElementById('orderTotalDisplay').textContent = hasPrice ? ('订单总额 (估): RM ' + total.toFixed(2)) : '';
+  document.getElementById('orderTotalDisplay').textContent = hasPrice ? ('Order Total (est.): RM ' + total.toFixed(2)) : '';
 }
 
 function getItems() {
@@ -545,7 +583,7 @@ function renderFileList() {
   el.innerHTML = pendingFiles.map((f,i) => `
     <div class="file-chip">
       <span>📎 ${escH(f.name)}</span>
-      <span class="rm-x" onclick="removePendingFile(${i})">移除</span>
+      <span class="rm-x" onclick="removePendingFile(${i})">Remove</span>
     </div>`).join('');
 }
 function removePendingFile(i) { pendingFiles.splice(i,1); renderFileList(); }
@@ -572,7 +610,7 @@ function fileToBase64(file) {
 async function parsePOSingle(file) {
   if (!file) { if (!pendingFiles.length) return; file = pendingFiles[pendingFiles.length - 1]; }
   const status = document.getElementById('parseStatusSingle');
-  status.textContent = '🤖 正在用 AI 读取这份 PO…（可能要几秒到几十秒）';
+  status.textContent = '🤖 Reading this PO with AI… (may take a few seconds to a minute)';
   try {
     const { base64, mediaType } = await fileToBase64(file);
     const res = await fetch('/api/parse-po', {
@@ -580,11 +618,11 @@ async function parsePOSingle(file) {
       body: JSON.stringify({ mode: 'single', fileBase64: base64, mediaType, knownSkus: skuList.map(s=>({sku_name:s.sku_name, description:s.description, barcode:s.barcode})) })
     });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'AI 识别失败');
+    if (!res.ok) throw new Error(data.error || 'AI parsing failed');
     applyParsedSingle(data);
-    status.textContent = '🤖 已自动填入，请检查数字对不对再提交。';
+    status.textContent = '🤖 Auto-filled — please check the numbers before submitting.';
   } catch(e) {
-    status.textContent = '⚠️ AI 识别失败: ' + e.message + '（文件还是会当附件保留，手动填就好）';
+    status.textContent = '⚠️ AI parsing failed: ' + e.message + ' (the file is still kept as an attachment — just fill it in manually)';
   }
 }
 
@@ -596,7 +634,7 @@ function applyParsedSingle(data) {
   if (data.type) document.getElementById('f_type').value = data.type;
   if (Array.isArray(data.items) && data.items.length) {
     document.getElementById('itemRows').innerHTML = '';
-    data.items.forEach(it => addItemRow(it.matched_sku || it.raw_label || '⚠️ 请手动选择 SKU', it.qty || '', it.unit_price ?? null, true));
+    data.items.forEach(it => addItemRow(it.matched_sku || it.raw_label || '⚠️ Please select SKU manually', it.qty || '', it.unit_price ?? null, true));
     recalcTotal();
   }
 }
@@ -604,7 +642,7 @@ function applyParsedSingle(data) {
 async function parsePOBulk(file) {
   if (!file) { if (!bulkFiles.length) return; file = bulkFiles[bulkFiles.length - 1]; }
   const status = document.getElementById('parseStatusBulk');
-  status.textContent = '🤖 正在用 AI 读取这份 PO…（多门店 PO 可能要久一点）';
+  status.textContent = '🤖 Reading this PO with AI… (multi-outlet POs may take a bit longer)';
   try {
     const { base64, mediaType } = await fileToBase64(file);
     const res = await fetch('/api/parse-po', {
@@ -612,11 +650,19 @@ async function parsePOBulk(file) {
       body: JSON.stringify({ mode: 'bulk', fileBase64: base64, mediaType, knownSkus: skuList.map(s=>({sku_name:s.sku_name, description:s.description, barcode:s.barcode})) })
     });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'AI 识别失败');
+    if (!res.ok) throw new Error(data.error || 'AI parsing failed');
     applyParsedBulk(data);
-    status.textContent = `🤖 已自动拆出 ${(data.rows||[]).length} 家门店，请检查数字对不对再提交。`;
+    const rowCount = (data.rows||[]).length;
+    status.textContent = `🤖 Auto-split into ${rowCount} outlets — please check the numbers before submitting.`;
+    const hint = document.getElementById('bulkWarehouseHint');
+    if (data.suggested_warehouse) {
+      document.getElementById('bulkWarehouseName').value = data.suggested_warehouse;
+      hint.textContent = `🤖 This PO looks like it's all going to "${data.suggested_warehouse}" — if so, you can select "Consolidate to one warehouse" above.`;
+    } else if (hint) {
+      hint.textContent = '';
+    }
   } catch(e) {
-    status.textContent = '⚠️ AI 识别失败: ' + e.message + '（文件还是会当附件保留，手动填就好）';
+    status.textContent = '⚠️ AI parsing failed: ' + e.message + ' (the file is still kept as an attachment — just fill it in manually)';
   }
 }
 
@@ -626,7 +672,7 @@ function applyParsedBulk(data) {
   if (!Array.isArray(data.rows) || !data.rows.length) return;
 
   let unknownCount = 0;
-  const skuKeyFor = it => it.matched_sku || it.raw_label || ('⚠️ 未识别商品' + (++unknownCount));
+  const skuKeyFor = it => it.matched_sku || it.raw_label || ('⚠️ Unrecognized item ' + (++unknownCount));
 
   const allSkus = new Set(bulkSkus);
   data.rows.forEach(r => (r.items||[]).forEach(it => allSkus.add(skuKeyFor(it))));
@@ -635,7 +681,12 @@ function applyParsedBulk(data) {
   unknownCount = 0;
   bulkRows = data.rows.map(r => {
     const qty = {};
-    (r.items||[]).forEach(it => { qty[skuKeyFor(it)] = it.qty || 0; });
+    (r.items||[]).forEach(it => {
+      const key = skuKeyFor(it);
+      qty[key] = it.qty || 0;
+      // Within the same PO, the same SKU is usually priced the same across all outlets — just take the first one read
+      if (it.unit_price != null && bulkPrices[key] == null) bulkPrices[key] = it.unit_price;
+    });
     return { outlet: r.outlet || '', po_number: r.po_number || '', qty };
   });
   for (let i=0;i<3;i++) bulkRows.push({ outlet:'', po_number:'', qty:{} });
@@ -650,10 +701,10 @@ async function uploadFileListToOrder(orderId, filesArr) {
     const { error: upErr } = await supa.storage.from('order-attachments').upload(path, f, { upsert:false });
     if (upErr) { console.warn('upload failed', upErr); continue; }
     const { data: urlData } = supa.storage.from('order-attachments').getPublicUrl(path);
-    await fetch(SUPABASE_URL + '/rest/v1/order_files', {
+    await assertOk(await fetch(SUPABASE_URL + '/rest/v1/order_files', {
       method: 'POST', headers: H,
       body: JSON.stringify({ order_id: orderId, file_url: urlData.publicUrl, file_name: f.name, file_type: fileTypeOf(f), uploaded_by: loggedInName })
-    });
+    }));
   }
 }
 async function uploadFilesForOrder(orderId) {
@@ -676,7 +727,7 @@ function renderBulkSkuPicker() {
   const sel = document.getElementById('bulkSkuPicker');
   const remaining = skuList.filter(s => !bulkSkus.includes(s.sku_name));
   sel.innerHTML = remaining.map(s => `<option value="${escH(s.sku_name)}">${escH(s.sku_name)}</option>`).join('')
-    || '<option value="">(所有 SKU 都已加入)</option>';
+    || '<option value="">(All SKUs already added)</option>';
 }
 
 function addBulkSkuColumn() {
@@ -690,6 +741,7 @@ function addBulkSkuColumn() {
 
 function removeBulkSkuColumn(sku) {
   bulkSkus = bulkSkus.filter(s=>s!==sku);
+  delete bulkPrices[sku];
   renderBulkSkuPicker();
   renderBulkTable();
 }
@@ -709,27 +761,56 @@ function bulkCellInput(idx, field, value) {
 }
 function bulkQtyInput(idx, sku, value) {
   bulkRows[idx].qty[sku] = parseFloat(value) || 0;
+  recalcBulkTotal();
+}
+function bulkPriceInput(sku, value) {
+  const v = parseFloat(value);
+  bulkPrices[sku] = isNaN(v) ? null : v;
+  recalcBulkTotal();
+}
+function onBulkShipModeChange() {
+  const mode = document.querySelector('input[name="bulkShipMode"]:checked')?.value || 'split';
+  document.getElementById('bulkWarehouseField').style.display = mode === 'merge' ? 'block' : 'none';
+}
+function recalcBulkTotal() {
+  const el = document.getElementById('bulkTotalDisplay');
+  if (!el) return;
+  let total = 0, hasPrice = false;
+  bulkRows.forEach(r => bulkSkus.forEach(s => {
+    const qty = r.qty[s] || 0;
+    const price = bulkPrices[s];
+    if (qty > 0 && price != null) { hasPrice = true; total += qty * price; }
+  }));
+  el.textContent = hasPrice ? ('Order Total (est.): RM ' + total.toFixed(2)) : '';
 }
 
 function renderBulkTable() {
   const wrap = document.getElementById('bulkTableWrap');
-  if (!bulkSkus.length) { wrap.innerHTML = '<div class="empty" style="padding:16px;"><p>先在上面加至少一个 SKU。</p></div>'; return; }
+  if (!bulkSkus.length) { wrap.innerHTML = '<div class="empty" style="padding:16px;"><p>Add at least one SKU above first.</p></div>'; recalcBulkTotal(); return; }
   wrap.innerHTML = `
     <table class="bulk-table">
-      <thead><tr>
-        <th>门店 Outlet</th><th>PO 编号</th>
-        ${bulkSkus.map(s=>`<th>${escH(s)} <span class="bulk-col-rm" onclick="removeBulkSkuColumn('${escH(s)}')">×</span></th>`).join('')}
-        <th></th>
-      </tr></thead>
+      <thead>
+        <tr>
+          <th>Outlet</th><th>PO Number</th>
+          ${bulkSkus.map(s=>`<th>${escH(s)} <span class="bulk-col-rm" onclick="removeBulkSkuColumn('${escH(s)}')">×</span></th>`).join('')}
+          <th></th>
+        </tr>
+        <tr class="bulk-price-row">
+          <th colspan="2" style="text-align:right;font-weight:700;">Unit Price RM (one shared price per SKU)</th>
+          ${bulkSkus.map(s=>`<th><input type="number" class="bulk-price" min="0" step="0.01" placeholder="Unit Price" value="${bulkPrices[s]??''}" oninput="bulkPriceInput('${escH(s)}',this.value)"></th>`).join('')}
+          <th></th>
+        </tr>
+      </thead>
       <tbody>${bulkRows.map((r,idx) => `
         <tr>
-          <td><input type="text" class="bulk-outlet" value="${escH(r.outlet)}" placeholder="门店名称" oninput="bulkCellInput(${idx},'outlet',this.value)"></td>
+          <td><input type="text" class="bulk-outlet" value="${escH(r.outlet)}" placeholder="Outlet name" oninput="bulkCellInput(${idx},'outlet',this.value)"></td>
           <td><input type="text" class="bulk-po" value="${escH(r.po_number)}" placeholder="PO#" oninput="bulkCellInput(${idx},'po_number',this.value)"></td>
           ${bulkSkus.map(s=>`<td><input type="number" class="bulk-qty" min="0" value="${r.qty[s]||''}" oninput="bulkQtyInput(${idx},'${escH(s)}',this.value)"></td>`).join('')}
           <td><button class="bulk-rm-btn" onclick="removeBulkRow(${idx})">×</button></td>
         </tr>`).join('')}
       </tbody>
     </table>`;
+  recalcBulkTotal();
 }
 
 function handleBulkFilesPicked(input) {
@@ -741,53 +822,105 @@ function handleBulkFilesPicked(input) {
 }
 function renderBulkFileList() {
   document.getElementById('bulkFileList').innerHTML = bulkFiles.map((f,i) => `
-    <div class="file-chip"><span>📎 ${escH(f.name)}</span><span class="rm-x" onclick="bulkFiles.splice(${i},1);renderBulkFileList()">移除</span></div>`).join('');
+    <div class="file-chip"><span>📎 ${escH(f.name)}</span><span class="rm-x" onclick="bulkFiles.splice(${i},1);renderBulkFileList()">Remove</span></div>`).join('');
 }
 
 async function submitBulkOrders() {
-  if (!loggedInName) { showAlert('bulkError', '请先回首页登入后再提交订单。'); return; }
+  if (!loggedInName) { showAlert('bulkError', 'Please log in from the Hub before submitting orders.'); return; }
   const company = document.getElementById('bulk_company').value.trim();
   const type = document.getElementById('bulk_type').value;
   const poDate = document.getElementById('bulk_po_date').value || null;
-  if (!company) { showAlert('bulkError', '请填写客户公司。'); return; }
-  if (!bulkSkus.length) { showAlert('bulkError', '请至少加一个 SKU。'); return; }
+  if (!company) { showAlert('bulkError', 'Please fill in the customer company.'); return; }
+  if (!bulkSkus.length) { showAlert('bulkError', 'Please add at least one SKU.'); return; }
 
   const validRows = bulkRows.filter(r => r.outlet.trim() && bulkSkus.some(s => (r.qty[s]||0) > 0));
-  if (!validRows.length) { showAlert('bulkError', '请至少填写一个门店 + 数量。'); return; }
+  if (!validRows.length) { showAlert('bulkError', 'Please fill in at least one outlet + quantity.'); return; }
+
+  const shipMode = document.querySelector('input[name="bulkShipMode"]:checked')?.value || 'split';
+  const warehouseName = document.getElementById('bulkWarehouseName').value.trim();
+  if (shipMode === 'merge' && !warehouseName) { showAlert('bulkError', 'You selected "Consolidate to one warehouse" — please fill in the warehouse/central warehouse name.'); return; }
 
   const btn = document.getElementById('bulkSubmitBtn');
-  btn.disabled = true; btn.textContent = `提交中… (0/${validRows.length})`;
+
+  if (shipMode === 'merge') {
+    btn.disabled = true; btn.textContent = 'Submitting…';
+    try {
+      const items = bulkSkus
+        .map(s => {
+          const qty = validRows.reduce((sum, r) => sum + (r.qty[s]||0), 0);
+          if (qty <= 0) return null;
+          const price = bulkPrices[s] != null ? bulkPrices[s] : null;
+          return { sku: s, ordered_qty: qty, unit_price: price, line_total: price != null ? +(qty * price).toFixed(2) : null };
+        })
+        .filter(Boolean);
+      const storeList = validRows.map(r => r.outlet.trim()).join(', ');
+
+      const res = await fetch(SUPABASE_URL + '/rest/v1/orders', {
+        method: 'POST', headers: { ...H, 'Prefer': 'return=representation' },
+        body: JSON.stringify({
+          company, outlet: warehouseName, type, sales_person: loggedInName,
+          po_number: (validRows[0].po_number || '').trim() || null, po_date: poDate, status: 'submitted',
+          notes: `Merged from ${validRows.length} outlets: ${storeList}`
+        })
+      });
+      const created = await res.json();
+      if (!res.ok || !created || !created[0]) throw new Error((created && (created.message || created.error)) || 'order failed');
+      const orderId = created[0].id;
+
+      await assertOk(await fetch(SUPABASE_URL + '/rest/v1/order_items', {
+        method: 'POST', headers: H,
+        body: JSON.stringify(items.map(it => ({ order_id: orderId, ...it })))
+      }));
+      if (bulkFiles.length) await uploadFileListToOrder(orderId, bulkFiles);
+
+      showAlert('bulkSuccessBottom', `✅ Merged ${validRows.length} outlets' orders into one, shipping to "${warehouseName}".`);
+      bulkRows = []; for (let i=0;i<8;i++) bulkRows.push({ outlet:'', po_number:'', qty:{} });
+      bulkFiles = []; renderBulkFileList(); renderBulkTable();
+      document.getElementById('bulkWarehouseName').value = '';
+      loadMyOrders();
+    } catch(e) {
+      showAlert('bulkError', 'Submission failed: ' + e.message);
+    }
+    btn.disabled = false; btn.innerHTML = '📤 Submit All Outlet Orders';
+    return;
+  }
+
+  btn.disabled = true; btn.textContent = `Submitting… (0/${validRows.length})`;
 
   let okCount = 0;
   for (const row of validRows) {
     try {
       const items = bulkSkus
         .filter(s => (row.qty[s]||0) > 0)
-        .map(s => ({ sku: s, ordered_qty: row.qty[s], unit_price: null, line_total: null }));
+        .map(s => {
+          const price = bulkPrices[s] != null ? bulkPrices[s] : null;
+          const qty = row.qty[s];
+          return { sku: s, ordered_qty: qty, unit_price: price, line_total: price != null ? +(qty * price).toFixed(2) : null };
+        });
 
       const res = await fetch(SUPABASE_URL + '/rest/v1/orders', {
         method: 'POST', headers: { ...H, 'Prefer': 'return=representation' },
         body: JSON.stringify({ company, outlet: row.outlet.trim(), type, sales_person: loggedInName, po_number: row.po_number.trim(), po_date: poDate, status: 'submitted' })
       });
       const created = await res.json();
-      if (!res.ok || !created || !created[0]) throw new Error('order failed');
+      if (!res.ok || !created || !created[0]) throw new Error((created && (created.message || created.error)) || 'order failed');
       const orderId = created[0].id;
 
-      await fetch(SUPABASE_URL + '/rest/v1/order_items', {
+      await assertOk(await fetch(SUPABASE_URL + '/rest/v1/order_items', {
         method: 'POST', headers: H,
         body: JSON.stringify(items.map(it => ({ order_id: orderId, ...it })))
-      });
+      }));
       if (bulkFiles.length) await uploadFileListToOrder(orderId, bulkFiles);
 
       okCount++;
     } catch(e) { console.warn('bulk row failed', row, e); }
-    btn.textContent = `提交中… (${okCount}/${validRows.length})`;
+    btn.textContent = `Submitting… (${okCount}/${validRows.length})`;
   }
 
-  showAlert('bulkSuccessBottom', `✅ 已提交 ${okCount} / ${validRows.length} 家门店的订单。`);
+  showAlert('bulkSuccessBottom', `✅ Submitted ${okCount} / ${validRows.length} outlet orders.`);
   bulkRows = []; for (let i=0;i<8;i++) bulkRows.push({ outlet:'', po_number:'', qty:{} });
   bulkFiles = []; renderBulkFileList(); renderBulkTable();
-  btn.disabled = false; btn.innerHTML = '📤 提交全部门店订单';
+  btn.disabled = false; btn.innerHTML = '📤 Submit All Outlet Orders';
   loadMyOrders();
 }
 
@@ -795,7 +928,7 @@ async function submitBulkOrders() {
 // SUBMIT / UPDATE
 // ══════════════════════════════════════════
 async function submitOrder() {
-  if (!loggedInName) { showAlert('submitError', '请先回首页登入后再提交订单。'); return; }
+  if (!loggedInName) { showAlert('submitError', 'Please log in from the Hub before submitting orders.'); return; }
 
   const company = document.getElementById('f_company').value.trim();
   const outlet = document.getElementById('f_outlet').value.trim();
@@ -809,11 +942,11 @@ async function submitOrder() {
   const companyEl = document.getElementById('f_company');
   companyEl.classList.remove('err');
   if (!company) { companyEl.classList.add('err'); hasErr = true; }
-  if (!items.length) { showAlert('submitError', '请至少填写一行 SKU + 数量。'); return; }
-  if (hasErr) { showAlert('submitError', '请填写客户公司。'); return; }
+  if (!items.length) { showAlert('submitError', 'Please fill in at least one SKU + quantity.'); return; }
+  if (hasErr) { showAlert('submitError', 'Please fill in the customer company.'); return; }
 
   const btn = document.getElementById('submitBtn');
-  btn.disabled = true; btn.textContent = editingOrderId ? '重新提交中…' : '提交中…';
+  btn.disabled = true; btn.textContent = editingOrderId ? 'Resubmitting…' : 'Submitting…';
   hideAlert('submitError');
 
   const totalAmount = items.every(it => it.unit_price != null) ? items.reduce((s,it)=>s+it.line_total,0) : null;
@@ -822,37 +955,37 @@ async function submitOrder() {
     let orderId;
     if (editingOrderId) {
       orderId = editingOrderId;
-      await fetch(SUPABASE_URL + '/rest/v1/orders?id=eq.' + orderId, {
+      await assertOk(await fetch(SUPABASE_URL + '/rest/v1/orders?id=eq.' + orderId, {
         method: 'PATCH', headers: H,
         body: JSON.stringify({
           company, outlet, type, po_number: poNumber, po_date: poDate, notes,
           status: 'submitted', updated_at: new Date().toISOString()
         })
-      });
-      await fetch(SUPABASE_URL + '/rest/v1/order_items?order_id=eq.' + orderId, { method: 'DELETE', headers: H });
+      }));
+      await assertOk(await fetch(SUPABASE_URL + '/rest/v1/order_items?order_id=eq.' + orderId, { method: 'DELETE', headers: H }));
     } else {
       const res = await fetch(SUPABASE_URL + '/rest/v1/orders', {
         method: 'POST', headers: { ...H, 'Prefer': 'return=representation' },
         body: JSON.stringify({ company, outlet, type, sales_person: loggedInName, po_number: poNumber, po_date: poDate, notes, status: 'submitted' })
       });
       const created = await res.json();
-      if (!res.ok || !created || !created[0]) throw new Error((created && created.message) || '创建订单失败');
+      if (!res.ok || !created || !created[0]) throw new Error((created && created.message) || 'Failed to create order');
       orderId = created[0].id;
     }
 
     const itemPayload = items.map(it => ({ order_id: orderId, sku: it.sku, ordered_qty: it.ordered_qty, unit_price: it.unit_price, line_total: it.line_total }));
-    await fetch(SUPABASE_URL + '/rest/v1/order_items', { method: 'POST', headers: H, body: JSON.stringify(itemPayload) });
+    await assertOk(await fetch(SUPABASE_URL + '/rest/v1/order_items', { method: 'POST', headers: H, body: JSON.stringify(itemPayload) }));
 
     await uploadFilesForOrder(orderId);
 
-    showAlert('submitSuccessBottom', `✅ 订单 ORD-${String(orderId).padStart(5,'0')} 已${editingOrderId?'重新':''}提交！`);
+    showAlert('submitSuccessBottom', `✅ Order ORD-${String(orderId).padStart(5,'0')} ${editingOrderId?'re-':''}submitted!`);
     cancelEdit();
     resetForm();
     loadMyOrders();
   } catch(e) {
-    showAlert('submitError', '提交失败: ' + e.message);
+    showAlert('submitError', 'Submission failed: ' + e.message);
   }
-  btn.disabled = false; btn.innerHTML = '📤 提交订单';
+  btn.disabled = false; btn.innerHTML = '📤 Submit Order';
 }
 
 function resetForm() {
@@ -885,7 +1018,7 @@ async function loadMyOrders() {
     const orders = await ordersRes.json();
     myOrdersCache = orders;
     if (!orders.length) {
-      list.innerHTML = '<div class="empty"><div class="empty-icon">📭</div><p>还没有提交过订单。</p></div>';
+      list.innerHTML = '<div class="empty"><div class="empty-icon">📭</div><p>No orders submitted yet.</p></div>';
       return;
     }
     const ids = orders.map(o=>o.id).join(',');
@@ -906,14 +1039,14 @@ async function loadMyOrders() {
 
     list.innerHTML = orders.map(o => renderOrderItem(o, byOrder(o.id))).join('');
   } catch(e) {
-    list.innerHTML = '<div class="empty"><div class="empty-icon">❌</div><p>读取失败，请重试。</p></div>';
+    list.innerHTML = '<div class="empty"><div class="empty-icon">❌</div><p>Failed to load. Please try again.</p></div>';
   }
 }
 
 function renderOrderItem(o, { items, msgs, files }) {
   const ref = 'ORD-' + String(o.id).padStart(5,'0');
   const lastBlockMsg = o.status === 'blocked' ? [...msgs].reverse().find(m => m.author_role !== 'sales') : null;
-  // 最后一条留言不是自己(销售)留的、而且这条留言比自己上次打开这张订单还新 = 真的还没读过
+  // The last message wasn't left by me (sales) AND it's newer than the last time I opened this order = genuinely unread
   const lastMsg = msgs.length ? msgs[msgs.length-1] : null;
   const needsReply = lastMsg && lastMsg.author_role !== 'sales' &&
     (!o.sales_last_read_at || new Date(lastMsg.created_at) > new Date(o.sales_last_read_at));
@@ -921,7 +1054,7 @@ function renderOrderItem(o, { items, msgs, files }) {
     <div class="order-item" onclick="toggleOrderBody(this, ${o.id})">
       <div class="order-item-top">
         <div>
-          <div class="order-ref">${ref}${needsReply?' <span class="new-msg-badge">💬 有新留言待回复</span>':''}</div>
+          <div class="order-ref">${ref}${needsReply?' <span class="new-msg-badge">💬 New message — reply needed</span>':''}</div>
           <div class="order-company">${escH(o.company)}${o.outlet?' · '+escH(o.outlet):''}</div>
           <div class="order-meta">${escH(o.type||'')} · PO ${escH(o.po_number||'—')} · ${escH(o.po_date||'')}</div>
         </div>
@@ -931,20 +1064,20 @@ function renderOrderItem(o, { items, msgs, files }) {
         ${renderStageStamps(o)}
         ${lastBlockMsg ? `
           <div class="block-banner">
-            <label>❌ 不可出货原因 (${roleLabel(lastBlockMsg.author_role)} · ${escH(lastBlockMsg.author_name)})</label>
+            <label>❌ Reason Not Shippable (${roleLabel(lastBlockMsg.author_role)} · ${escH(lastBlockMsg.author_name)})</label>
             <p>${escH(lastBlockMsg.body)}</p>
           </div>` : ''}
         <div class="detail-grid">
-          <div class="detail-item"><label>销售员</label><p>${escH(o.sales_person)}</p></div>
-          <div class="detail-item"><label>状态</label><p>${statusBadge(o.status)}</p></div>
-          ${o.invoice_number?`<div class="detail-item"><label>Invoice 编号</label><p>${escH(o.invoice_number)}</p></div>`:''}
-          ${o.invoice_date?`<div class="detail-item"><label>Invoice 日期</label><p>${escH(o.invoice_date)}</p></div>`:''}
-          ${o.shipping_method?`<div class="detail-item"><label>运输方式</label><p>${escH(o.shipping_method)}</p></div>`:''}
-          ${o.notes?`<div class="detail-item" style="grid-column:1/-1"><label>备注</label><p>${escH(o.notes)}</p></div>`:''}
-          ${o.unfulfilled_amount!=null?`<div class="detail-item" style="grid-column:1/-1"><label>未出货金额</label><p style="color:var(--amber)">RM ${Number(o.unfulfilled_amount).toFixed(2)}</p></div>`:''}
+          <div class="detail-item"><label>Sales Rep</label><p>${escH(o.sales_person)}</p></div>
+          <div class="detail-item"><label>Status</label><p>${statusBadge(o.status)}</p></div>
+          ${o.invoice_number?`<div class="detail-item"><label>Invoice Number</label><p>${escH(o.invoice_number)}</p></div>`:''}
+          ${o.invoice_date?`<div class="detail-item"><label>Invoice Date</label><p>${escH(o.invoice_date)}</p></div>`:''}
+          ${o.shipping_method?`<div class="detail-item"><label>Shipping Method</label><p>${escH(o.shipping_method)}</p></div>`:''}
+          ${o.notes?`<div class="detail-item" style="grid-column:1/-1"><label>Notes</label><p>${escH(o.notes)}</p></div>`:''}
+          ${o.unfulfilled_amount!=null?`<div class="detail-item" style="grid-column:1/-1"><label>Unfulfilled Amount</label><p style="color:var(--amber)">RM ${Number(o.unfulfilled_amount).toFixed(2)}</p></div>`:''}
         </div>
         <table class="prod-table">
-          <thead><tr><th>SKU</th><th>订购量</th><th>出货量</th><th>单价</th><th>小计</th></tr></thead>
+          <thead><tr><th>SKU</th><th>Ordered Qty</th><th>Shipped Qty</th><th>Unit Price</th><th>Subtotal</th></tr></thead>
           <tbody>${items.map(it=>`<tr>
             <td>${escH(it.sku)}</td><td>${escH(it.ordered_qty)}</td>
             <td>${it.shipped_qty!=null?escH(it.shipped_qty):'—'}</td>
@@ -952,32 +1085,32 @@ function renderOrderItem(o, { items, msgs, files }) {
             <td>${it.line_total!=null?'RM '+Number(it.line_total).toFixed(2):'—'}</td>
           </tr>`).join('')}</tbody>
         </table>
-        ${files.length?`<div class="sec-div">附件</div><div class="file-list">${files.map(f=>`
+        ${files.length?`<div class="sec-div">Attachments</div><div class="file-list">${files.map(f=>`
           <div class="file-chip"><a href="${escH(f.file_url)}" target="_blank" rel="noopener">📎 ${escH(f.file_name)}</a></div>`).join('')}</div>`:''}
-        ${msgs.length?`<div class="sec-div">留言记录</div><div class="msg-thread">${msgs.map(renderMsg).join('')}</div>`:''}
+        ${msgs.length?`<div class="sec-div">Messages</div><div class="msg-thread">${msgs.map(renderMsg).join('')}</div>`:''}
         <div class="reply-row">
-          <textarea id="reply-${o.id}" placeholder="回复留言…" onclick="event.stopPropagation()"></textarea>
-          <button class="btn-send" onclick="event.stopPropagation();sendSalesMessage(${o.id})">发送</button>
+          <textarea id="reply-${o.id}" placeholder="Reply…" onclick="event.stopPropagation()"></textarea>
+          <button class="btn-send" onclick="event.stopPropagation();sendSalesMessage(${o.id})">Send</button>
         </div>
         ${o.status!=='shipped'?`<div class="action-row">
-          <button class="btn-outline" onclick="event.stopPropagation();startEdit(${o.id})">✏️ ${o.status==='blocked'?'修改后重新提交':'修改订单 (客户加/减货等)'}</button>
-          <button class="btn-outline" style="color:var(--red);border-color:var(--red-border);" onclick="event.stopPropagation();deleteMyOrder(${o.id},'${ref}')">🗑️ 删除订单</button>
+          <button class="btn-outline" onclick="event.stopPropagation();startEdit(${o.id})">✏️ ${o.status==='blocked'?'Edit & Resubmit':'Edit Order (customer added/reduced items, etc.)'}</button>
+          <button class="btn-outline" style="color:var(--red);border-color:var(--red-border);" onclick="event.stopPropagation();deleteMyOrder(${o.id},'${ref}')">🗑️ Delete Order</button>
         </div>`:''}
       </div>
     </div>`;
 }
 
 async function deleteMyOrder(orderId, ref) {
-  if (!confirm(`确定要删除订单 ${ref} 吗？删除后无法恢复。`)) return;
+  if (!confirm(`Are you sure you want to delete order ${ref}? This cannot be undone.`)) return;
   try {
     const { data: files } = await supa.storage.from('order-attachments').list(String(orderId));
     if (files && files.length) {
       await supa.storage.from('order-attachments').remove(files.map(f => `${orderId}/${f.name}`));
     }
-    await fetch(SUPABASE_URL + '/rest/v1/orders?id=eq.' + orderId, { method: 'DELETE', headers: H });
+    await assertOk(await fetch(SUPABASE_URL + '/rest/v1/orders?id=eq.' + orderId, { method: 'DELETE', headers: H }));
     loadMyOrders();
   } catch(e) {
-    alert('删除失败: ' + e.message);
+    alert('Delete failed: ' + e.message);
   }
 }
 
@@ -988,16 +1121,16 @@ function renderMsg(m) {
   </div>`;
 }
 
-function roleLabel(r) { return { sales:'销售', finance:'财务', production:'生产部', invoicing:'开单部' }[r] || r; }
+function roleLabel(r) { return { sales:'Sales', finance:'Finance', production:'Production', invoicing:'Invoicing' }[r] || r; }
 
 function fmtDT(iso) { return new Date(iso).toLocaleString('en-MY',{month:'short',day:'2-digit',hour:'2-digit',minute:'2-digit'}); }
 
-// 财务/生产部各自批准的印记，一旦打过就一直显示，不会被之后的操作盖掉
+// Finance/Production each have their own approval stamp — once stamped, it stays visible and won't be overwritten by later actions
 function renderStageStamps(o) {
   if (!o.finance_approved_by && !o.production_approved_by) return '';
   return `<div class="stage-stamps">
-    ${o.finance_approved_by?`<span class="stage-stamp stamp-finance">✅ 财务已通过 · ${escH(o.finance_approved_by)} · ${fmtDT(o.finance_approved_at)}</span>`:''}
-    ${o.production_approved_by?`<span class="stage-stamp stamp-production">✅ 生产部已通过 · ${escH(o.production_approved_by)} · ${fmtDT(o.production_approved_at)}</span>`:''}
+    ${o.finance_approved_by?`<span class="stage-stamp stamp-finance">✅ Finance Approved · ${escH(o.finance_approved_by)} · ${fmtDT(o.finance_approved_at)}</span>`:''}
+    ${o.production_approved_by?`<span class="stage-stamp stamp-production">✅ Production Approved · ${escH(o.production_approved_by)} · ${fmtDT(o.production_approved_at)}</span>`:''}
   </div>`;
 }
 
@@ -1007,12 +1140,12 @@ async function sendSalesMessage(orderId) {
   if (!body) return;
   ta.disabled = true;
   try {
-    await fetch(SUPABASE_URL + '/rest/v1/order_messages', {
+    await assertOk(await fetch(SUPABASE_URL + '/rest/v1/order_messages', {
       method: 'POST', headers: H,
       body: JSON.stringify({ order_id: orderId, author_name: loggedInName, author_role: 'sales', body })
-    });
+    }));
     loadMyOrders();
-  } catch(e) { alert('发送失败: ' + e.message); ta.disabled = false; }
+  } catch(e) { alert('Send failed: ' + e.message); ta.disabled = false; }
 }
 
 function startEdit(orderId) {
@@ -1044,7 +1177,7 @@ function toggleOrderBody(el, orderId) {
   body.classList.toggle('open');
   if (opening && orderId) {
     markOrderRead(orderId);
-    el.querySelector('.new-msg-badge')?.remove(); // 立刻去掉红点，不用等下次刷新
+    el.querySelector('.new-msg-badge')?.remove(); // Remove the red dot immediately, no need to wait for the next refresh
   }
 }
 function markOrderRead(orderId) {
@@ -1058,13 +1191,13 @@ function markOrderRead(orderId) {
 // ══════════════════════════════════════════
 function statusBadge(s) {
   const m = {
-    submitted: ['badge-submitted','已提交'],
-    finance_review: ['badge-financereview','财务审核中'],
-    production_review: ['badge-productionreview','生产部审核中'],
-    invoicing: ['badge-invoicing','开单中'],
-    approved:  ['badge-approved','可出货'],
-    blocked:   ['badge-blocked','不可出货'],
-    shipped:   ['badge-shipped','已出货'],
+    submitted: ['badge-submitted','Submitted'],
+    finance_review: ['badge-financereview','Finance Review'],
+    production_review: ['badge-productionreview','Production Review'],
+    invoicing: ['badge-invoicing','Invoicing'],
+    approved:  ['badge-approved','Approved'],
+    blocked:   ['badge-blocked','Blocked'],
+    shipped:   ['badge-shipped','Shipped'],
   };
   const [c,t] = m[s] || ['badge-submitted', s];
   return `<span class="badge ${c}">${t}</span>`;
