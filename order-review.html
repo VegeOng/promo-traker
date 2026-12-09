@@ -168,15 +168,15 @@ textarea{resize:vertical;min-height:70px;}
 </head>
 <body>
 
-<!-- BLOCK (不可出货) MODAL -->
+<!-- BLOCK (not shippable) MODAL -->
 <div class="modal-overlay" id="blockModal">
   <div class="modal">
-    <h3>❌ 标记不可出货</h3>
-    <p>请写明原因，销售员会看到这条留言。</p>
-    <textarea id="blockReason" placeholder="例如：库存不足，预计下周才能补货 / 客户信用额度已满…"></textarea>
+    <h3>❌ Mark as Not Shippable</h3>
+    <p>Please state the reason — the sales rep will see this message.</p>
+    <textarea id="blockReason" placeholder="e.g. Insufficient stock, expected to restock next week / customer credit limit reached…"></textarea>
     <div class="modal-actions">
-      <button class="btn-cancel" onclick="closeBlockModal()">取消</button>
-      <button class="btn-reject" onclick="confirmBlock()">确认不可出货</button>
+      <button class="btn-cancel" onclick="closeBlockModal()">Cancel</button>
+      <button class="btn-reject" onclick="confirmBlock()">Confirm Not Shippable</button>
     </div>
   </div>
 </div>
@@ -203,31 +203,31 @@ textarea{resize:vertical;min-height:70px;}
 <!-- LOGIN GATE -->
 <div class="main" id="loginGate">
   <div class="page-title">
-    <h2>🔒 财务 / 生产部 / 开单部登入</h2>
-    <p>审核密码跟 HQ 密码是分开的，请用各自的密码登入。</p>
+    <h2>🔒 Finance / Production / Invoicing Login</h2>
+    <p>Review passwords are separate from the HQ password — please log in with the password for your own department.</p>
   </div>
   <div class="alert alert-error" id="loginError"></div>
   <div class="login-grid">
     <div class="login-card">
-      <h3>💰 财务 Finance</h3>
-      <p>第一关：核对金额/额度，过了才转给生产部。</p>
-      <div class="field"><label>你的名字</label><input type="text" id="financeName" placeholder="e.g. Lynn"></div>
-      <div class="field"><label>财务密码</label><input type="password" id="financePw" onkeydown="if(event.key==='Enter')doLogin('finance')"></div>
-      <button class="btn-primary" onclick="doLogin('finance')">以财务身份登入</button>
+      <h3>💰 Finance</h3>
+      <p>First stage: check the amount/credit limit, then forward to Production once cleared.</p>
+      <div class="field"><label>Your Name</label><input type="text" id="financeName" placeholder="e.g. Lynn"></div>
+      <div class="field"><label>Finance Password</label><input type="password" id="financePw" onkeydown="if(event.key==='Enter')doLogin('finance')"></div>
+      <button class="btn-primary" onclick="doLogin('finance')">Log in as Finance</button>
     </div>
     <div class="login-card">
-      <h3>🏭 生产部 Production</h3>
-      <p>第二关：财务过了之后，核对库存/产能够不够，够了转给开单部。</p>
-      <div class="field"><label>你的名字</label><input type="text" id="productionName" placeholder="e.g. Steve"></div>
-      <div class="field"><label>生产部密码</label><input type="password" id="productionPw" onkeydown="if(event.key==='Enter')doLogin('production')"></div>
-      <button class="btn-primary" onclick="doLogin('production')">以生产部身份登入</button>
+      <h3>🏭 Production</h3>
+      <p>Second stage: after Finance clears it, check if stock/capacity is sufficient, then forward to Invoicing.</p>
+      <div class="field"><label>Your Name</label><input type="text" id="productionName" placeholder="e.g. Steve"></div>
+      <div class="field"><label>Production Password</label><input type="password" id="productionPw" onkeydown="if(event.key==='Enter')doLogin('production')"></div>
+      <button class="btn-primary" onclick="doLogin('production')">Log in as Production</button>
     </div>
     <div class="login-card">
-      <h3>📝 开单部 Invoicing</h3>
-      <p>第三关：核对实际出货量、填 Invoice 编号/日期，确认出货。</p>
-      <div class="field"><label>你的名字</label><input type="text" id="invoicingName" placeholder="e.g. May"></div>
-      <div class="field"><label>开单部密码</label><input type="password" id="invoicingPw" onkeydown="if(event.key==='Enter')doLogin('invoicing')"></div>
-      <button class="btn-primary" onclick="doLogin('invoicing')">以开单部身份登入</button>
+      <h3>📝 Invoicing</h3>
+      <p>Third stage: check the actual shipped quantity, enter the Invoice number/date, and confirm shipment.</p>
+      <div class="field"><label>Your Name</label><input type="text" id="invoicingName" placeholder="e.g. May"></div>
+      <div class="field"><label>Invoicing Password</label><input type="password" id="invoicingPw" onkeydown="if(event.key==='Enter')doLogin('invoicing')"></div>
+      <button class="btn-primary" onclick="doLogin('invoicing')">Log in as Invoicing</button>
     </div>
   </div>
 </div>
@@ -235,42 +235,42 @@ textarea{resize:vertical;min-height:70px;}
 <!-- APP (after login) -->
 <div id="appArea" style="display:none;">
   <div class="tab-bar">
-    <button class="tab-btn active" onclick="switchTab('queue',this)">📥 待审核</button>
-    <button class="tab-btn" onclick="switchTab('ship',this)">📝 开单 / 待出货</button>
-    <button class="tab-btn" onclick="switchTab('all',this)">📜 全部订单</button>
+    <button class="tab-btn active" onclick="switchTab('queue',this)">📥 Pending Review</button>
+    <button class="tab-btn" onclick="switchTab('ship',this)">📝 Invoicing / Pending Shipment</button>
+    <button class="tab-btn" onclick="switchTab('all',this)">📜 All Orders</button>
   </div>
 
   <div class="main">
 
     <div class="panel active" id="panel-queue">
-      <div class="page-title"><h2>📥 待审核</h2><p>已提交 / 财务审核中 / 生产部审核中 / 不可出货的订单。财务通过后转生产部，生产部通过后转开单部；不可出货的订单如果情况解决了，也能在这里直接改回去。</p></div>
+      <div class="page-title"><h2>📥 Pending Review</h2><p>Orders that are Submitted / Finance Review / Production Review / Blocked. Finance approval forwards to Production, Production approval forwards to Invoicing; a blocked order can also be unblocked here directly once the issue is resolved.</p></div>
       <div class="alert alert-success" id="queueSuccess"></div>
       <div class="alert alert-error" id="queueError"></div>
       <div id="queueList"><div class="loading">Loading…</div></div>
     </div>
 
     <div class="panel" id="panel-ship">
-      <div class="page-title"><h2>📝 开单 / 待出货</h2><p>生产部确认库存后转来这里，开单部核对实际出货数量 + 填 Invoice 后确认出货。</p></div>
+      <div class="page-title"><h2>📝 Invoicing / Pending Shipment</h2><p>Orders forwarded here once Production confirms stock — Invoicing checks the actual shipped quantity + enters the Invoice before confirming shipment.</p></div>
       <div class="alert alert-success" id="shipSuccess"></div>
       <div class="alert alert-error" id="shipError"></div>
       <div id="shipList"><div class="loading">Loading…</div></div>
     </div>
 
     <div class="panel" id="panel-all">
-      <div class="page-title"><h2>📜 全部订单</h2><p>所有状态的订单记录。</p></div>
+      <div class="page-title"><h2>📜 All Orders</h2><p>Order records across all statuses.</p></div>
       <div class="stats-row" id="allStats"></div>
       <div class="filter-bar">
         <select id="filterStatus" onchange="renderAllList()">
-          <option value="">全部状态</option>
-          <option value="submitted">已提交</option>
-          <option value="finance_review">财务审核中</option>
-          <option value="production_review">生产部审核中</option>
-          <option value="invoicing">开单中</option>
-          <option value="approved">可出货</option>
-          <option value="blocked">不可出货</option>
-          <option value="shipped">已出货</option>
+          <option value="">All Statuses</option>
+          <option value="submitted">Submitted</option>
+          <option value="finance_review">Finance Review</option>
+          <option value="production_review">Production Review</option>
+          <option value="invoicing">Invoicing</option>
+          <option value="approved">Approved</option>
+          <option value="blocked">Blocked</option>
+          <option value="shipped">Shipped</option>
         </select>
-        <input type="text" id="filterSearch" placeholder="搜索公司/销售员/PO编号…" oninput="renderAllList()">
+        <input type="text" id="filterSearch" placeholder="Search company/sales rep/PO number…" oninput="renderAllList()">
       </div>
       <div id="allList"><div class="loading">Loading…</div></div>
     </div>
@@ -286,8 +286,9 @@ const SUPABASE_URL = 'https://wjhgezvrxlhpexocfsea.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndqaGdlenZyeGxocGV4b2Nmc2VhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg1MDU4NzgsImV4cCI6MjA5NDA4MTg3OH0.jENcrgEDYDlSRUCqve-T6rxYRJfz-dnZQHnXpPLJ_RE';
 const H = { 'apikey': SUPABASE_KEY, 'Authorization': 'Bearer ' + SUPABASE_KEY, 'Content-Type': 'application/json' };
 
-// fetch() 本身不会因为 400/500 就 reject，不检查的话写入失败也会被当成成功，
-// 之前栏位打错名字时就是这样悄悄"假成功"。关键的写入都要过这一关再继续。
+// fetch() does not reject on 400/500 responses by itself — without this check, a failed write
+// would silently be treated as a success (this is exactly how a misspelled field name once
+// "succeeded" silently). Every critical write must pass through this first.
 async function assertOk(res) {
   if (!res.ok) {
     let msg = res.statusText;
@@ -308,17 +309,17 @@ let pendingBlockOrderId = null;
 async function doLogin(role) {
   const name = document.getElementById(role+'Name').value.trim();
   const pw = document.getElementById(role+'Pw').value;
-  if (!name) { showAlert('loginError', '请输入你的名字。'); return; }
-  if (!pw) { showAlert('loginError', '请输入密码。'); return; }
+  if (!name) { showAlert('loginError', 'Please enter your name.'); return; }
+  if (!pw) { showAlert('loginError', 'Please enter a password.'); return; }
   try {
     const res = await fetch(SUPABASE_URL + '/rest/v1/settings?key=eq.order_' + role + '_password&select=value', { headers: H });
     const data = await res.json();
-    if (!data.length || data[0].value !== pw) { showAlert('loginError', '密码错误。'); return; }
+    if (!data.length || data[0].value !== pw) { showAlert('loginError', 'Incorrect password.'); return; }
     reviewRole = role; reviewName = name;
     sessionStorage.setItem('order_review_role', role);
     sessionStorage.setItem('order_review_name', name);
     enterApp();
-  } catch(e) { showAlert('loginError', '连接失败: ' + e.message); }
+  } catch(e) { showAlert('loginError', 'Connection failed: ' + e.message); }
 }
 
 function logout() {
@@ -332,7 +333,7 @@ function enterApp() {
   document.getElementById('appArea').style.display = 'block';
   document.getElementById('topRightArea').innerHTML = `
     <span class="badge-role">${roleLabel(reviewRole)} · ${escH(reviewName)}</span>
-    <button class="mv-top-btn" onclick="logout()">登出</button>`;
+    <button class="mv-top-btn" onclick="logout()">Log Out</button>`;
   loadQueue(); loadShip();
 }
 
@@ -348,10 +349,11 @@ function switchTab(name, el) {
   if (name === 'all') loadAll();
 }
 
-// 同一张订单可能同时出现在好几个分页（比如「全部订单」跟其他分页都有它），
-// 每张卡片里的 input/button 都是用 order id 当 id，分页切来切去如果不清掉旧的，
-// 就会撞号——getElementById 抓到的可能是看不见的那一份，表单填了跟没填一样。
-// 所以每次载入一个分页的列表，先把其他分页的列表清空，同一时间只留一份。
+// The same order can appear in multiple tabs at once (e.g. "All Orders" and other tabs both
+// show it), and every input/button in a card uses the order id as its element id. Switching
+// between tabs without clearing the old ones causes id collisions — getElementById might grab
+// the hidden copy, so filling in the form has no visible effect. So every time a tab's list is
+// loaded, clear the other tabs' lists first, keeping only one copy at a time.
 function clearOtherListPanels(exceptListId) {
   ['queueList', 'shipList', 'allList'].forEach(id => {
     if (id !== exceptListId) {
@@ -380,8 +382,9 @@ function byOrderFactory(items, msgs, files) {
   return id => ({ items: items.filter(i=>i.order_id===id), msgs: msgs.filter(m=>m.order_id===id), files: files.filter(f=>f.order_id===id) });
 }
 
-// 被打回(不可出货)的订单跟正常还在走流程的订单混在一起很容易分不清「这是新的要看」
-// 还是「这我已经打回去了，在等销售处理」，所以队列一律分两组显示。
+// Blocked (not-shippable) orders mixed in with orders still normally moving through the
+// process makes it hard to tell "this is new and needs a look" from "I already blocked this
+// and am waiting on sales" — so the queue is always shown as two separate groups.
 function renderGroupedQueue(orders, byOrder, blockedTitle) {
   const active = orders.filter(o => o.status !== 'blocked');
   const blocked = orders.filter(o => o.status === 'blocked');
@@ -395,7 +398,7 @@ function renderGroupedQueue(orders, byOrder, blockedTitle) {
 }
 
 // ══════════════════════════════════════════
-// QUEUE (待审核)
+// QUEUE (pending review)
 // ══════════════════════════════════════════
 async function loadQueue() {
   clearOtherListPanels('queueList');
@@ -403,13 +406,13 @@ async function loadQueue() {
   list.innerHTML = '<div class="loading">Loading…</div>';
   try {
     const { orders, items, msgs, files } = await fetchOrdersWithDetails('status=in.(submitted,finance_review,production_review,blocked)&order=created_at.asc');
-    if (!orders.length) { list.innerHTML = '<div class="empty"><div class="empty-icon">🎉</div><p>没有待审核的订单。</p></div>'; return; }
+    if (!orders.length) { list.innerHTML = '<div class="empty"><div class="empty-icon">🎉</div><p>No orders pending review.</p></div>'; return; }
     const byOrder = byOrderFactory(items, msgs, files);
-    list.innerHTML = renderGroupedQueue(orders, byOrder, '❌ 不可出货 · 等销售处理');
-    // 只有财务打开"已提交"的订单时才算正式进入财务审核阶段；生产部不会抢在财务前面认领
+    list.innerHTML = renderGroupedQueue(orders, byOrder, '❌ Not Shippable · Waiting on Sales');
+    // An order only officially enters Finance Review once Finance opens a "Submitted" order; Production never claims it ahead of Finance
     if (reviewRole === 'finance') orders.filter(o=>o.status==='submitted').forEach(o => claimInReview(o.id));
   } catch(e) {
-    list.innerHTML = '<div class="empty"><div class="empty-icon">❌</div><p>读取失败。</p></div>';
+    list.innerHTML = '<div class="empty"><div class="empty-icon">❌</div><p>Failed to load.</p></div>';
   }
 }
 function claimInReview(orderId) {
@@ -419,23 +422,24 @@ function claimInReview(orderId) {
 }
 
 // ══════════════════════════════════════════
-// SHIP (待出货)
+// SHIP (pending shipment)
 // ══════════════════════════════════════════
 async function loadShip() {
   clearOtherListPanels('shipList');
   const list = document.getElementById('shipList');
   list.innerHTML = '<div class="loading">Loading…</div>';
   try {
-    // blocked 也要捞进来——不然开单部把订单打回去之后，这张单就从「待出货」消失，
-    // 开单部自己也找不到要去哪里把它解封。但 blocked 不分阶段，要再过滤成只留
-    // 「是开单部自己打回的」那些，财务/生产部打回的不该出现在这里。
+    // Blocked orders need to be pulled in too — otherwise once Invoicing blocks an order, it
+    // disappears from "Pending Shipment" and Invoicing itself can't find where to unblock it.
+    // But blocked isn't stage-specific, so filter down to only the ones Invoicing itself
+    // blocked — orders blocked by Finance/Production shouldn't show up here.
     const { orders: raw, items, msgs, files } = await fetchOrdersWithDetails('status=in.(invoicing,blocked)&order=created_at.asc');
     const orders = raw.filter(o => o.status !== 'blocked' || o.reviewed_role === 'invoicing');
-    if (!orders.length) { list.innerHTML = '<div class="empty"><div class="empty-icon">📭</div><p>没有待出货的订单。</p></div>'; return; }
+    if (!orders.length) { list.innerHTML = '<div class="empty"><div class="empty-icon">📭</div><p>No orders pending shipment.</p></div>'; return; }
     const byOrder = byOrderFactory(items, msgs, files);
-    list.innerHTML = renderGroupedQueue(orders, byOrder, '❌ 不可出货 · 等销售处理');
+    list.innerHTML = renderGroupedQueue(orders, byOrder, '❌ Not Shippable · Waiting on Sales');
   } catch(e) {
-    list.innerHTML = '<div class="empty"><div class="empty-icon">❌</div><p>读取失败。</p></div>';
+    list.innerHTML = '<div class="empty"><div class="empty-icon">❌</div><p>Failed to load.</p></div>';
   }
 }
 
@@ -452,7 +456,7 @@ async function loadAll() {
     renderAllStats();
     renderAllList();
   } catch(e) {
-    list.innerHTML = '<div class="empty"><div class="empty-icon">❌</div><p>读取失败。</p></div>';
+    list.innerHTML = '<div class="empty"><div class="empty-icon">❌</div><p>Failed to load.</p></div>';
   }
 }
 function renderAllStats() {
@@ -460,12 +464,12 @@ function renderAllStats() {
   const counts = { submitted:0, finance_review:0, production_review:0, invoicing:0, approved:0, blocked:0, shipped:0 };
   orders.forEach(o => { if (counts[o.status]!=null) counts[o.status]++; });
   document.getElementById('allStats').innerHTML = `
-    <div class="stat-card"><div class="stat-label">已提交</div><div class="stat-val">${counts.submitted}</div></div>
-    <div class="stat-card"><div class="stat-label">财务审核中</div><div class="stat-val" style="color:var(--blue)">${counts.finance_review}</div></div>
-    <div class="stat-card"><div class="stat-label">生产部审核中</div><div class="stat-val" style="color:var(--amber)">${counts.production_review}</div></div>
-    <div class="stat-card"><div class="stat-label">开单中</div><div class="stat-val" style="color:var(--purple)">${counts.invoicing}</div></div>
-    <div class="stat-card"><div class="stat-label">不可出货</div><div class="stat-val" style="color:var(--red)">${counts.blocked}</div></div>
-    <div class="stat-card"><div class="stat-label">已出货</div><div class="stat-val" style="color:var(--teal)">${counts.shipped}</div></div>`;
+    <div class="stat-card"><div class="stat-label">Submitted</div><div class="stat-val">${counts.submitted}</div></div>
+    <div class="stat-card"><div class="stat-label">Finance Review</div><div class="stat-val" style="color:var(--blue)">${counts.finance_review}</div></div>
+    <div class="stat-card"><div class="stat-label">Production Review</div><div class="stat-val" style="color:var(--amber)">${counts.production_review}</div></div>
+    <div class="stat-card"><div class="stat-label">Invoicing</div><div class="stat-val" style="color:var(--purple)">${counts.invoicing}</div></div>
+    <div class="stat-card"><div class="stat-label">Blocked</div><div class="stat-val" style="color:var(--red)">${counts.blocked}</div></div>
+    <div class="stat-card"><div class="stat-label">Shipped</div><div class="stat-val" style="color:var(--teal)">${counts.shipped}</div></div>`;
 }
 function renderAllList() {
   if (!allOrdersCache.orders) return;
@@ -480,7 +484,7 @@ function renderAllList() {
     (o.po_number||'').toLowerCase().includes(kw)
   );
   const list = document.getElementById('allList');
-  if (!data.length) { list.innerHTML = '<div class="empty"><div class="empty-icon">📭</div><p>没有符合的订单。</p></div>'; return; }
+  if (!data.length) { list.innerHTML = '<div class="empty"><div class="empty-icon">📭</div><p>No matching orders.</p></div>'; return; }
   const byOrder = byOrderFactory(items, msgs, files);
   list.innerHTML = data.map(o => renderOrderItem(o, byOrder(o.id))).join('');
 }
@@ -490,19 +494,21 @@ function renderAllList() {
 // ══════════════════════════════════════════
 function renderOrderItem(o, { items, msgs, files }) {
   const ref = 'ORD-' + String(o.id).padStart(5,'0');
-  // 两段式审核：财务先过，财务过了才轮到生产部；生产部不会在财务还没看之前就能批。
-  // blocked 的订单由当初打回它的那个部门来解封——reviewed_role 记录的就是打回它的人。
+  // Two-stage review: Finance clears it first, and only then does it reach Production;
+  // Production can never approve before Finance has looked at it.
+  // A blocked order is unblocked by whichever department blocked it in the first place —
+  // reviewed_role records who blocked it.
   const canFinanceDecide = reviewRole === 'finance' &&
     (o.status === 'submitted' || o.status === 'finance_review' || (o.status === 'blocked' && o.reviewed_role === 'finance'));
   const canProductionDecide = reviewRole === 'production' &&
     (o.status === 'production_review' || (o.status === 'blocked' && o.reviewed_role === 'production'));
   const canDecide = canFinanceDecide || canProductionDecide;
-  // 开单部没有"批准转下一关"这个动作——核对完直接确认出货，就是最后一步了
+  // Invoicing has no "approve, forward to next stage" action — once checked, it directly confirms shipment, the final step
   const canInvoicingBlock = reviewRole === 'invoicing' &&
     (o.status === 'invoicing' || (o.status === 'blocked' && o.reviewed_role === 'invoicing'));
   const canShip = reviewRole === 'invoicing' &&
     (o.status === 'invoicing' || (o.status === 'blocked' && o.reviewed_role === 'invoicing'));
-  // 最后一条留言不是自己(当前登入的部门)留的、而且比自己上次打开这张订单还新 = 真的还没读过
+  // The last message wasn't left by me (the department currently logged in) AND it's newer than the last time I opened this order = genuinely unread
   const lastMsg = msgs.length ? msgs[msgs.length-1] : null;
   const myLastRead = o[reviewRole + '_last_read_at'];
   const needsReply = lastMsg && lastMsg.author_role !== reviewRole &&
@@ -511,7 +517,7 @@ function renderOrderItem(o, { items, msgs, files }) {
     <div class="order-item" onclick="toggleOrderBody(this, ${o.id})">
       <div class="order-item-top">
         <div>
-          <div class="order-ref">${ref}${needsReply?' <span class="new-msg-badge">💬 有新留言待回复</span>':''}</div>
+          <div class="order-ref">${ref}${needsReply?' <span class="new-msg-badge">💬 New message — reply needed</span>':''}</div>
           <div class="order-company">${escH(o.company)}${o.outlet?' · '+escH(o.outlet):''}</div>
           <div class="order-meta">${escH(o.sales_person)} · ${escH(o.type||'')} · PO ${escH(o.po_number||'—')} · ${escH(o.po_date||'')}</div>
         </div>
@@ -520,16 +526,16 @@ function renderOrderItem(o, { items, msgs, files }) {
       <div class="order-body" onclick="event.stopPropagation()">
         ${renderStageStamps(o)}
         <div class="detail-grid">
-          <div class="detail-item"><label>销售员</label><p>${escH(o.sales_person)}</p></div>
-          <div class="detail-item"><label>提交时间</label><p>${new Date(o.created_at).toLocaleString('en-MY',{month:'short',day:'2-digit',hour:'2-digit',minute:'2-digit'})}</p></div>
-          ${o.notes?`<div class="detail-item" style="grid-column:1/-1"><label>销售员备注</label><p>${escH(o.notes)}</p></div>`:''}
-          ${o.invoice_number?`<div class="detail-item"><label>Invoice 编号</label><p>${escH(o.invoice_number)}</p></div>`:''}
-          ${o.invoice_date?`<div class="detail-item"><label>Invoice 日期</label><p>${escH(o.invoice_date)}</p></div>`:''}
-          ${o.shipping_method?`<div class="detail-item"><label>运输方式</label><p>${escH(o.shipping_method)}</p></div>`:''}
-          ${o.unfulfilled_amount!=null?`<div class="detail-item" style="grid-column:1/-1"><label>未出货金额</label><p style="color:var(--amber)">RM ${Number(o.unfulfilled_amount).toFixed(2)}</p></div>`:''}
+          <div class="detail-item"><label>Sales Rep</label><p>${escH(o.sales_person)}</p></div>
+          <div class="detail-item"><label>Submitted At</label><p>${new Date(o.created_at).toLocaleString('en-MY',{month:'short',day:'2-digit',hour:'2-digit',minute:'2-digit'})}</p></div>
+          ${o.notes?`<div class="detail-item" style="grid-column:1/-1"><label>Sales Rep Notes</label><p>${escH(o.notes)}</p></div>`:''}
+          ${o.invoice_number?`<div class="detail-item"><label>Invoice Number</label><p>${escH(o.invoice_number)}</p></div>`:''}
+          ${o.invoice_date?`<div class="detail-item"><label>Invoice Date</label><p>${escH(o.invoice_date)}</p></div>`:''}
+          ${o.shipping_method?`<div class="detail-item"><label>Shipping Method</label><p>${escH(o.shipping_method)}</p></div>`:''}
+          ${o.unfulfilled_amount!=null?`<div class="detail-item" style="grid-column:1/-1"><label>Unfulfilled Amount</label><p style="color:var(--amber)">RM ${Number(o.unfulfilled_amount).toFixed(2)}</p></div>`:''}
         </div>
         <table class="prod-table" id="itemtable-${o.id}">
-          <thead><tr><th>SKU</th><th>订购量</th><th>${canShip?'实际出货量':'出货量'}</th><th>单价</th><th>小计</th></tr></thead>
+          <thead><tr><th>SKU</th><th>Ordered Qty</th><th>${canShip?'Actual Shipped Qty':'Shipped Qty'}</th><th>Unit Price</th><th>Subtotal</th></tr></thead>
           <tbody>${items.map(it=>`<tr data-item-id="${it.id}">
             <td>${escH(it.sku)}</td><td>${escH(it.ordered_qty)}</td>
             <td>${canShip?`<input type="number" class="ship-qty" min="0" value="${it.ordered_qty}">`:(it.shipped_qty!=null?escH(it.shipped_qty):'—')}</td>
@@ -537,39 +543,39 @@ function renderOrderItem(o, { items, msgs, files }) {
             <td>${it.line_total!=null?'RM '+Number(it.line_total).toFixed(2):'—'}</td>
           </tr>`).join('')}</tbody>
         </table>
-        ${files.length?`<div class="sec-div">附件</div><div>${files.map(f=>`
+        ${files.length?`<div class="sec-div">Attachments</div><div>${files.map(f=>`
           <span class="file-chip"><a href="${escH(f.file_url)}" target="_blank" rel="noopener">📎 ${escH(f.file_name)}</a></span>`).join('')}</div>`:''}
-        ${msgs.length?`<div class="sec-div">留言记录</div><div class="msg-thread">${msgs.map(renderMsg).join('')}</div>`:''}
+        ${msgs.length?`<div class="sec-div">Messages</div><div class="msg-thread">${msgs.map(renderMsg).join('')}</div>`:''}
         <div class="reply-row">
-          <textarea id="reply-${o.id}" placeholder="留言…" onclick="event.stopPropagation()"></textarea>
-          <button class="btn-send" onclick="event.stopPropagation();sendReviewMessage(${o.id})">发送</button>
+          <textarea id="reply-${o.id}" placeholder="Message…" onclick="event.stopPropagation()"></textarea>
+          <button class="btn-send" onclick="event.stopPropagation();sendReviewMessage(${o.id})">Send</button>
         </div>
         ${canDecide?`<div class="action-row">
-          <button class="btn-approve" onclick="event.stopPropagation();approveOrder(${o.id})">${reviewRole==='production'?'✅ 库存够，转开单部':'✅ 没问题，转生产部'}</button>
-          <button class="btn-reject" onclick="event.stopPropagation();openBlockModal(${o.id})">❌ 不可出货</button>
+          <button class="btn-approve" onclick="event.stopPropagation();approveOrder(${o.id})">${reviewRole==='production'?'✅ Stock Sufficient, Forward to Invoicing':'✅ No Issues, Forward to Production'}</button>
+          <button class="btn-reject" onclick="event.stopPropagation();openBlockModal(${o.id})">❌ Not Shippable</button>
         </div>`:''}
         ${canInvoicingBlock?`<div class="action-row">
-          <button class="btn-reject" onclick="event.stopPropagation();openBlockModal(${o.id})">❌ 不可出货</button>
+          <button class="btn-reject" onclick="event.stopPropagation();openBlockModal(${o.id})">❌ Not Shippable</button>
         </div>`:''}
         ${canShip?`<div class="ship-form" onclick="event.stopPropagation()">
-          <div class="card-title">出货信息</div>
+          <div class="card-title">Shipping Info</div>
           <div class="row2">
-            <div class="field"><label>Invoice 编号</label><input type="text" id="invno-${o.id}" placeholder="INV-xxxxx"></div>
-            <div class="field"><label>Invoice 日期</label><input type="date" id="invdate-${o.id}" value="${new Date().toISOString().slice(0,10)}"></div>
+            <div class="field"><label>Invoice Number</label><input type="text" id="invno-${o.id}" placeholder="INV-xxxxx"></div>
+            <div class="field"><label>Invoice Date</label><input type="date" id="invdate-${o.id}" value="${new Date().toISOString().slice(0,10)}"></div>
           </div>
           <div class="field">
-            <label>运输方式</label>
+            <label>Shipping Method</label>
             <select id="shipmethod-${o.id}" onchange="toggleShipMethodOther(${o.id})">
-              <option value="">— 请选择 —</option>
-              <option value="自己司机">自己司机</option>
-              <option value="快递公司">快递公司</option>
-              <option value="海运">海运</option>
-              <option value="客户自取">客户自取</option>
-              <option value="__other__">其他…</option>
+              <option value="">— Please select —</option>
+              <option value="Own Driver">Own Driver</option>
+              <option value="Courier">Courier</option>
+              <option value="Sea Freight">Sea Freight</option>
+              <option value="Customer Self-Pickup">Customer Self-Pickup</option>
+              <option value="__other__">Other…</option>
             </select>
-            <input type="text" id="shipmethod-other-${o.id}" placeholder="请说明运输方式" style="display:none;margin-top:8px;">
+            <input type="text" id="shipmethod-other-${o.id}" placeholder="Please specify shipping method" style="display:none;margin-top:8px;">
           </div>
-          <button class="btn-ship" id="shipbtn-${o.id}" onclick="confirmShip(${o.id})">🚚 确认已出货</button>
+          <button class="btn-ship" id="shipbtn-${o.id}" onclick="confirmShip(${o.id})">🚚 Confirm Shipped</button>
         </div>`:''}
       </div>
     </div>`;
@@ -581,16 +587,16 @@ function renderMsg(m) {
     <div class="msg-body">${escH(m.body)}</div>
   </div>`;
 }
-function roleLabel(r) { return { sales:'销售', finance:'财务', production:'生产部', invoicing:'开单部' }[r] || r; }
+function roleLabel(r) { return { sales:'Sales', finance:'Finance', production:'Production', invoicing:'Invoicing' }[r] || r; }
 
 function fmtDT(iso) { return new Date(iso).toLocaleString('en-MY',{month:'short',day:'2-digit',hour:'2-digit',minute:'2-digit'}); }
 
-// 财务/生产部各自批准的印记，一旦打过就一直显示，不会被之后的操作盖掉
+// Finance/Production each have their own approval stamp — once stamped, it stays visible and won't be overwritten by later actions
 function renderStageStamps(o) {
   if (!o.finance_approved_by && !o.production_approved_by) return '';
   return `<div class="stage-stamps">
-    ${o.finance_approved_by?`<span class="stage-stamp stamp-finance">✅ 财务已通过 · ${escH(o.finance_approved_by)} · ${fmtDT(o.finance_approved_at)}</span>`:''}
-    ${o.production_approved_by?`<span class="stage-stamp stamp-production">✅ 生产部已通过 · ${escH(o.production_approved_by)} · ${fmtDT(o.production_approved_at)}</span>`:''}
+    ${o.finance_approved_by?`<span class="stage-stamp stamp-finance">✅ Finance Approved · ${escH(o.finance_approved_by)} · ${fmtDT(o.finance_approved_at)}</span>`:''}
+    ${o.production_approved_by?`<span class="stage-stamp stamp-production">✅ Production Approved · ${escH(o.production_approved_by)} · ${fmtDT(o.production_approved_at)}</span>`:''}
   </div>`;
 }
 function toggleOrderBody(el, orderId) {
@@ -599,7 +605,7 @@ function toggleOrderBody(el, orderId) {
   body.classList.toggle('open');
   if (opening && orderId) {
     markOrderRead(orderId);
-    el.querySelector('.new-msg-badge')?.remove(); // 立刻去掉红点，不用等下次刷新
+    el.querySelector('.new-msg-badge')?.remove(); // Remove the red dot immediately, no need to wait for the next refresh
   }
 }
 function markOrderRead(orderId) {
@@ -623,20 +629,20 @@ async function sendReviewMessage(orderId) {
       body: JSON.stringify({ order_id: orderId, author_name: reviewName, author_role: reviewRole, body })
     }));
     refreshActiveTab();
-  } catch(e) { alert('发送失败: ' + e.message); ta.disabled = false; }
+  } catch(e) { alert('Send failed: ' + e.message); ta.disabled = false; }
 }
 
 async function approveOrder(orderId) {
-  // 财务批准 -> 转给生产部核对库存；生产部批准 -> 转给开单部填实际出货量+Invoice
+  // Finance approves -> forward to Production to check stock; Production approves -> forward to Invoicing to enter actual shipped qty + Invoice
   const isFinal = reviewRole === 'production';
   const nextStatus = isFinal ? 'invoicing' : 'production_review';
-  const confirmMsg = isFinal ? '确认库存大致足够，转给开单部核对实际出货量？' : '确认财务这边没问题，转给生产部核对库存？';
-  const noteBody = isFinal ? '✅ 生产部已确认库存，转给开单部。' : '✅ 财务已确认，转给生产部核对库存。';
+  const confirmMsg = isFinal ? 'Confirm stock is roughly sufficient, and forward to Invoicing to check the actual shipped quantity?' : 'Confirm there are no issues on the Finance side, and forward to Production to check stock?';
+  const noteBody = isFinal ? '✅ Production has confirmed stock, forwarded to Invoicing.' : '✅ Finance has confirmed, forwarded to Production to check stock.';
   if (!confirm(confirmMsg)) return;
   try {
     const now = new Date().toISOString();
     const patch = { status: nextStatus, reviewed_by: reviewName, reviewed_role: reviewRole, reviewed_at: now };
-    // 各自批准的记录分开存，不会被对方之后的操作盖掉
+    // Each department's approval record is stored separately, so it won't be overwritten by the other's later actions
     if (reviewRole === 'finance') { patch.finance_approved_by = reviewName; patch.finance_approved_at = now; }
     else { patch.production_approved_by = reviewName; patch.production_approved_at = now; }
     await assertOk(await fetch(SUPABASE_URL + '/rest/v1/orders?id=eq.' + orderId, {
@@ -647,9 +653,9 @@ async function approveOrder(orderId) {
       method: 'POST', headers: H,
       body: JSON.stringify({ order_id: orderId, author_name: reviewName, author_role: reviewRole, body: noteBody })
     }));
-    showAlert('queueSuccess', `✅ 订单 ORD-${String(orderId).padStart(5,'0')} ${isFinal?'库存已确认，转开单部':'财务已过，转生产部'}。`);
+    showAlert('queueSuccess', `✅ Order ORD-${String(orderId).padStart(5,'0')} ${isFinal?'stock confirmed, forwarded to Invoicing':'cleared by Finance, forwarded to Production'}.`);
     refreshActiveTab();
-  } catch(e) { showAlert('queueError', '操作失败: ' + e.message); }
+  } catch(e) { showAlert('queueError', 'Action failed: ' + e.message); }
 }
 
 function openBlockModal(orderId) {
@@ -663,7 +669,7 @@ function closeBlockModal() {
 }
 async function confirmBlock() {
   const reason = document.getElementById('blockReason').value.trim();
-  if (!reason) { alert('请填写不可出货的原因。'); return; }
+  if (!reason) { alert('Please fill in the reason for marking as not shippable.'); return; }
   const orderId = pendingBlockOrderId;
   closeBlockModal();
   try {
@@ -675,12 +681,12 @@ async function confirmBlock() {
       method: 'POST', headers: H,
       body: JSON.stringify({ order_id: orderId, author_name: reviewName, author_role: reviewRole, body: reason })
     }));
-    showAlert('queueSuccess', `❌ 订单 ORD-${String(orderId).padStart(5,'0')} 已标记不可出货。`);
+    showAlert('queueSuccess', `❌ Order ORD-${String(orderId).padStart(5,'0')} marked as not shippable.`);
     refreshActiveTab();
-  } catch(e) { showAlert('queueError', '操作失败: ' + e.message); }
+  } catch(e) { showAlert('queueError', 'Action failed: ' + e.message); }
 }
 
-// 订单一旦出货，附件(PO截图/PDF)就不再需要留着占空间，自动从 storage 清掉
+// Once an order ships, the attachments (PO screenshots/PDFs) no longer need to take up storage space, so they're auto-cleared
 async function deleteOrderAttachments(orderId) {
   try {
     const listRes = await assertOk(await fetch(SUPABASE_URL + '/storage/v1/object/list/order-attachments', {
@@ -706,8 +712,8 @@ function toggleShipMethodOther(orderId) {
 
 async function confirmShip(orderId) {
   const btn = document.getElementById('shipbtn-' + orderId);
-  // 马上给反应，不管后面网络要跑多久，点下去当下就要看到变化
-  if (btn) { btn.disabled = true; btn.textContent = '🚚 处理中…'; }
+  // Give feedback immediately, no matter how long the network call takes — clicking should show a change right away
+  if (btn) { btn.disabled = true; btn.textContent = '🚚 Processing…'; }
   try {
     const invNo = document.getElementById('invno-' + orderId).value.trim();
     const invDate = document.getElementById('invdate-' + orderId).value;
@@ -716,8 +722,8 @@ async function confirmShip(orderId) {
       ? (document.getElementById('shipmethod-other-' + orderId)?.value.trim() || null)
       : (methodSel || null);
     if (!invNo) {
-      showAlert('shipError', '⚠️ 请先填写 Invoice 编号，再点确认已出货。');
-      if (btn) { btn.disabled = false; btn.textContent = '🚚 确认已出货'; }
+      showAlert('shipError', '⚠️ Please fill in the Invoice number before confirming shipment.');
+      if (btn) { btn.disabled = false; btn.textContent = '🚚 Confirm Shipped'; }
       return;
     }
     const rows = document.querySelectorAll('#itemtable-' + orderId + ' tbody tr');
@@ -753,13 +759,13 @@ async function confirmShip(orderId) {
     await deleteOrderAttachments(orderId);
     await assertOk(await fetch(SUPABASE_URL + '/rest/v1/order_messages', {
       method: 'POST', headers: H,
-      body: JSON.stringify({ order_id: orderId, author_name: reviewName, author_role: reviewRole, body: `🚚 已出货 (Invoice ${invNo}${shippingMethod?' · 运输方式: '+shippingMethod:''})` })
+      body: JSON.stringify({ order_id: orderId, author_name: reviewName, author_role: reviewRole, body: `🚚 Shipped (Invoice ${invNo}${shippingMethod?' · Shipping method: '+shippingMethod:''})` })
     }));
-    showAlert('shipSuccess', `🚚 订单 ORD-${String(orderId).padStart(5,'0')} 已确认出货。`);
+    showAlert('shipSuccess', `🚚 Order ORD-${String(orderId).padStart(5,'0')} confirmed shipped.`);
     refreshActiveTab();
   } catch(e) {
-    showAlert('shipError', '操作失败: ' + e.message);
-    if (btn) { btn.disabled = false; btn.textContent = '🚚 确认已出货'; }
+    showAlert('shipError', 'Action failed: ' + e.message);
+    if (btn) { btn.disabled = false; btn.textContent = '🚚 Confirm Shipped'; }
   }
 }
 
@@ -774,13 +780,13 @@ function refreshActiveTab() {
 // ══════════════════════════════════════════
 function statusBadge(s) {
   const m = {
-    submitted: ['badge-submitted','已提交'],
-    finance_review: ['badge-financereview','财务审核中'],
-    production_review: ['badge-productionreview','生产部审核中'],
-    invoicing: ['badge-invoicing','开单中'],
-    approved:  ['badge-approved','可出货'],
-    blocked:   ['badge-blocked','不可出货'],
-    shipped:   ['badge-shipped','已出货'],
+    submitted: ['badge-submitted','Submitted'],
+    finance_review: ['badge-financereview','Finance Review'],
+    production_review: ['badge-productionreview','Production Review'],
+    invoicing: ['badge-invoicing','Invoicing'],
+    approved:  ['badge-approved','Approved'],
+    blocked:   ['badge-blocked','Blocked'],
+    shipped:   ['badge-shipped','Shipped'],
   };
   const [c,t] = m[s] || ['badge-submitted', s];
   return `<span class="badge ${c}">${t}</span>`;
@@ -789,8 +795,10 @@ function showAlert(id, msg) {
   const el = document.getElementById(id);
   if (!el) return;
   el.textContent = msg; el.classList.add('show');
-  // 操作的那张订单卡片批准/出货后会直接从列表消失，这条确认消息又在面板最上面——
-  // 财务/生产部如果已经滚到下面点，看不到任何反应。滚过去让他们一定看得到。
+  // The order card that was acted on disappears from the list right after approval/shipping,
+  // and this confirmation message is at the top of the panel — if Finance/Production has
+  // already scrolled down to click it, they won't see any reaction. Scroll to it so they
+  // definitely see it.
   el.scrollIntoView({ block: 'center', behavior: 'smooth' });
   setTimeout(() => el.classList.remove('show'), 7000);
 }
