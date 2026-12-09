@@ -356,6 +356,7 @@
   <button class="nav-btn" onclick="switchTab('salesperson', this)">👤 Salesperson</button>
   <button class="nav-btn" onclick="switchTab('outlet', this)">🏪 Customers</button>
   <button class="nav-btn" onclick="switchTab('product', this)">📦 Products</button>
+  <button class="nav-btn" onclick="switchTab('veg', this)">🌿 Veg Customers</button>
   <a href="performance-hub.html" class="nav-btn" style="color:#dc2626;font-weight:700" title="Management only: profit analysis & target settings">💰 Profit & Targets 🔒</a>
 </div>
 
@@ -557,6 +558,28 @@
     </div>
   </div>
 
+  <!-- VEG CUSTOMERS TAB -->
+  <div class="tab-content" id="tab-veg">
+    <div class="section-title">🌿 Vegetarian Customer Performance</div>
+    <div class="kpi-grid" id="vegKpi"></div>
+    <div class="table-card" style="margin-top:16px">
+      <div class="table-header">
+        <span class="table-title">Veg Customer Ranking</span>
+        <input type="text" class="table-search" id="vegSearch" placeholder="Search veg customers..." oninput="filterTable('vegSearch','vegTableBody')">
+      </div>
+      <div style="overflow-x:auto">
+        <table id="vegTable">
+          <thead><tr>
+            <th>#</th><th>Customer</th><th>Orders</th>
+            <th onclick="sortTable('vegTable',3)">This Period (RM) ↕</th>
+            <th onclick="sortTable('vegTable',4)">YTD (RM) ↕</th>
+            <th>Performance</th>
+          </tr></thead>
+          <tbody id="vegTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
 
 </div>
 
@@ -590,6 +613,15 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwxt23ZB0od7EeBSNvjurKT
 let PRODUCTS = ['KPM','CLM','SHCR','SHTY','SHSS','SPM - BBQ','BBQ (BAG)','SPM - MALA','MALA (BAG)','MRBR','TYSN','TYSP','TMSP','SMTS','SMCL','SPTS','SPCL','SPGT','GTSN','CMBR','KETUPAT'];
 const NON_PRODUCT_COLS = new Set(['COMPANY','OUTLET','SALES PERSON','TYPE','YEAR','MONTH','WEEK','PO DATE','PO NUMBER','INVOICE DATE','INVOICE NUMBER','Sweet Potato','TOTAL (RM)','IB (RM)','IB (USD)','Unfullfill (RM)']);
 function detectProducts(rows){ if(!rows||!rows.length) return; const cols=Object.keys(rows[rows.length-1]).filter(k=>!NON_PRODUCT_COLS.has(k)); if(cols.length) PRODUCTS=cols; }
+
+const VEG_CUSTOMERS = new Set([
+  'KOON YIK VEGE FOOD SDN BHD','SHING TIK VEGETARIAN SDN BHD','LOYAL V TRADING',
+  'TUNG KEE FOOD ENTERPRISE','MIAO MIAO JB','WL 99 Trading','G-TEIK',
+  'SKY HOUR VG ENTERPRISE','JIEMIN VEGETARIAN FOOD SUPPLY','FOO YUAN','VEGGIE MART',
+  'UNI VEGETARIAN TRADING SDN. BHD','SEREMBAN VEGETARIAN AND ORGANIC FOOD SDN BHD',
+  'TIAN XIANG VEGETARIAN FOOD ENTERPRISE','LI-TER VEGETARIAN SUPPLIER',
+  'FO GUANG SHAN','YOONGTEK VEGE SDN BHD','FO GUANG SHAN EDUCATION CENTRE BHD'
+]);
 
 let allData = [];
 let filteredData = [];
@@ -795,6 +827,7 @@ function renderAll() {
   renderSPTab();
   renderOutletTab();
   renderProductTab();
+  renderVegTab();
 }
 
 // YTD Movers — biggest decliners & gainers vs same period last year (by RM change)
@@ -1353,6 +1386,75 @@ function renderOutletTab() {
       <td><div class="progress-bar" style="min-width:120px"><div class="progress-fill" style="width:${(d.total/maxTotal*100).toFixed(1)}%"></div></div></td>
     </tr>
   `).join('') || '<tr><td colspan="6" class="empty">No data</td></tr>';
+}
+
+function renderVegTab() {
+  // period totals for veg customers
+  const vegFiltered = filteredData.filter(r => VEG_CUSTOMERS.has(r['COMPANY']));
+  const vegMap = {};
+  vegFiltered.forEach(r => {
+    const key = r['COMPANY'];
+    if (!vegMap[key]) vegMap[key] = { orders: 0, total: 0 };
+    vegMap[key].orders++;
+    vegMap[key].total += getTotalField(r);
+  });
+
+  // YTD totals for veg customers (current year)
+  const years = [...new Set(allData.map(r => parseInt(r['YEAR'])).filter(Boolean))].sort();
+  const thisYear = years[years.length - 1];
+  const lastYear = years.length > 1 ? years[years.length - 2] : null;
+  const ytdMap = {};
+  allData.filter(r => parseInt(r['YEAR']) === thisYear && VEG_CUSTOMERS.has(r['COMPANY'])).forEach(r => {
+    const key = r['COMPANY'];
+    if (!ytdMap[key]) ytdMap[key] = 0;
+    ytdMap[key] += getTotalField(r);
+  });
+  const lyMap = {};
+  if (lastYear) {
+    allData.filter(r => parseInt(r['YEAR']) === lastYear && VEG_CUSTOMERS.has(r['COMPANY'])).forEach(r => {
+      const key = r['COMPANY'];
+      if (!lyMap[key]) lyMap[key] = 0;
+      lyMap[key] += getTotalField(r);
+    });
+  }
+
+  const totalPeriod = Object.values(vegMap).reduce((s,d)=>s+d.total, 0);
+  const totalYTD = Object.values(ytdMap).reduce((s,v)=>s+v, 0);
+  const totalLY = Object.values(lyMap).reduce((s,v)=>s+v, 0);
+  const yoyPct = totalLY > 0 ? ((totalYTD - totalLY) / totalLY * 100) : null;
+  const activeCount = Object.keys(vegMap).filter(k => vegMap[k].total > 0).length;
+  const allPeriodTotal = filteredData.reduce((s,r)=>s+getTotalField(r), 0);
+  const vegShare = allPeriodTotal > 0 ? (totalPeriod / allPeriodTotal * 100).toFixed(1) : 0;
+
+  // KPI cards
+  const kpiEl = document.getElementById('vegKpi');
+  if (kpiEl) kpiEl.innerHTML = `
+    <div class="kpi-card"><div class="kpi-label">Veg Revenue (Period)</div><div class="kpi-value">RM ${fmt(totalPeriod)}</div><div class="kpi-sub">${vegShare}% of total revenue</div></div>
+    <div class="kpi-card"><div class="kpi-label">${thisYear} YTD Revenue</div><div class="kpi-value">RM ${fmt(totalYTD)}</div>${yoyPct !== null ? `<div class="kpi-sub" style="color:${yoyPct>=0?'#166534':'#dc2626'}">${yoyPct>=0?'▲':'▼'} ${Math.abs(yoyPct).toFixed(1)}% vs ${lastYear}</div>` : ''}</div>
+    <div class="kpi-card"><div class="kpi-label">Active Veg Customers</div><div class="kpi-value">${activeCount} / ${VEG_CUSTOMERS.size}</div><div class="kpi-sub">${VEG_CUSTOMERS.size - activeCount} no orders this period</div></div>
+    ${lastYear ? `<div class="kpi-card"><div class="kpi-label">${lastYear} Full Year</div><div class="kpi-value">RM ${fmt(totalLY)}</div></div>` : ''}
+  `;
+
+  // table: show all 18 veg customers, sorted by period total
+  const sorted = [...VEG_CUSTOMERS].map(name => ({
+    name,
+    orders: vegMap[name]?.orders || 0,
+    total: vegMap[name]?.total || 0,
+    ytd: ytdMap[name] || 0
+  })).sort((a,b) => b.total - a.total);
+  const maxTotal = sorted.length && sorted[0].total > 0 ? sorted[0].total : 1;
+
+  document.getElementById('vegTableBody').innerHTML = sorted.map((d, i) => `
+    <tr style="cursor:pointer;${d.total === 0 ? 'opacity:0.5' : ''}" onclick="drillCustomer('${d.name.replace(/'/g,"\\'")}')" title="Click to view trend">
+      <td class="rank rank-${i+1}">${i+1}</td>
+      <td><strong>${d.name}</strong> <span style="font-size:10px;color:var(--text-muted)">📈</span>
+        ${d.total === 0 ? '<span style="font-size:10px;color:#dc2626;margin-left:6px">⚠️ no orders</span>' : ''}</td>
+      <td>${d.orders}</td>
+      <td class="amount">${d.total > 0 ? 'RM '+fmt(d.total) : '<span style="color:var(--text-muted)">—</span>'}</td>
+      <td class="amount">${d.ytd > 0 ? 'RM '+fmt(d.ytd) : '<span style="color:var(--text-muted)">—</span>'}</td>
+      <td><div class="progress-bar" style="min-width:120px"><div class="progress-fill" style="width:${(d.total/maxTotal*100).toFixed(1)}%;background:#16a34a"></div></div></td>
+    </tr>
+  `).join('');
 }
 
 function drillCustomer(company) {
