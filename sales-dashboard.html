@@ -1392,6 +1392,8 @@ function drillCustomer(company) {
   const ytdYoy = ytdPrev > 0 ? ((ytdThis - ytdPrev) / ytdPrev * 100) : null;
   const ytdDiff = ytdThis - ytdPrev;
   const money = n => 'RM ' + Number(n).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const avgPerMonth = lastCur > 0 ? ytdThis / lastCur : 0;
+  const avgPrevMonth = (lastCur > 0 && ytdPrev > 0) ? ytdPrev / lastCur : 0;
 
   // YoY summary — all cards on the same YTD basis so they agree
   const yoyHtml = (lastYear !== null && ytdYoy !== null)
@@ -1413,10 +1415,21 @@ function drillCustomer(company) {
           <div style="font-size:11px;color:#92400e;font-weight:700;margin-bottom:4px">${lastYear} Full-Year Total</div>
           <div style="font-size:18px;font-weight:800;color:#92400e">${money(totalLast)}</div>
         </div>
+        <div style="flex:1;min-width:120px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:10px;padding:12px 16px">
+          <div style="font-size:11px;color:#0369a1;font-weight:700;margin-bottom:4px">Avg/Month (${thisYear})</div>
+          <div style="font-size:18px;font-weight:800;color:#0369a1">${money(avgPerMonth)}</div>
+          ${avgPrevMonth > 0 ? `<div style="font-size:11px;color:#0369a1;margin-top:4px">${lastYear}: ${money(avgPrevMonth)}/mo</div>` : ''}
+        </div>
       </div>`
-    : `<div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:12px 16px;margin-bottom:18px">
-        <div style="font-size:11px;color:#166534;font-weight:700;margin-bottom:4px">${thisYear} YTD (${range})</div>
-        <div style="font-size:18px;font-weight:800;color:#166534">${money(ytdThis)}</div>
+    : `<div style="display:flex;gap:12px;margin-bottom:8px;flex-wrap:wrap">
+        <div style="flex:1;min-width:120px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:12px 16px">
+          <div style="font-size:11px;color:#166534;font-weight:700;margin-bottom:4px">${thisYear} YTD (${range})</div>
+          <div style="font-size:18px;font-weight:800;color:#166534">${money(ytdThis)}</div>
+        </div>
+        <div style="flex:1;min-width:120px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:10px;padding:12px 16px">
+          <div style="font-size:11px;color:#0369a1;font-weight:700;margin-bottom:4px">Avg/Month (${thisYear})</div>
+          <div style="font-size:18px;font-weight:800;color:#0369a1">${money(avgPerMonth)}</div>
+        </div>
       </div>`;
 
   // monthly comparison table
