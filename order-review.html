@@ -204,7 +204,7 @@ textarea{resize:vertical;min-height:70px;}
 <div class="main" id="loginGate">
   <div class="page-title">
     <h2>🔒 Finance / Production / Invoicing Login</h2>
-    <p>Review passwords are separate from the HQ password — please log in with the password for your own department.</p>
+    <p>Each person logs in with their own name + password. HQ adds/removes accounts under Members in report-hq.html (set the role to Finance / Production / Invoicing) — there's no more single shared department password.</p>
   </div>
   <div class="alert alert-error" id="loginError"></div>
   <div class="login-grid">
@@ -212,21 +212,21 @@ textarea{resize:vertical;min-height:70px;}
       <h3>💰 Finance</h3>
       <p>First stage: check the amount/credit limit, then forward to Production once cleared.</p>
       <div class="field"><label>Your Name</label><input type="text" id="financeName" placeholder="e.g. Lynn"></div>
-      <div class="field"><label>Finance Password</label><input type="password" id="financePw" onkeydown="if(event.key==='Enter')doLogin('finance')"></div>
+      <div class="field"><label>Your Password</label><input type="password" id="financePw" onkeydown="if(event.key==='Enter')doLogin('finance')"></div>
       <button class="btn-primary" onclick="doLogin('finance')">Log in as Finance</button>
     </div>
     <div class="login-card">
       <h3>🏭 Production</h3>
       <p>Second stage: after Finance clears it, check if stock/capacity is sufficient, then forward to Invoicing.</p>
       <div class="field"><label>Your Name</label><input type="text" id="productionName" placeholder="e.g. Steve"></div>
-      <div class="field"><label>Production Password</label><input type="password" id="productionPw" onkeydown="if(event.key==='Enter')doLogin('production')"></div>
+      <div class="field"><label>Your Password</label><input type="password" id="productionPw" onkeydown="if(event.key==='Enter')doLogin('production')"></div>
       <button class="btn-primary" onclick="doLogin('production')">Log in as Production</button>
     </div>
     <div class="login-card">
       <h3>📝 Invoicing</h3>
       <p>Third stage: check the actual shipped quantity, enter the Invoice number/date, and confirm shipment.</p>
       <div class="field"><label>Your Name</label><input type="text" id="invoicingName" placeholder="e.g. May"></div>
-      <div class="field"><label>Invoicing Password</label><input type="password" id="invoicingPw" onkeydown="if(event.key==='Enter')doLogin('invoicing')"></div>
+      <div class="field"><label>Your Password</label><input type="password" id="invoicingPw" onkeydown="if(event.key==='Enter')doLogin('invoicing')"></div>
       <button class="btn-primary" onclick="doLogin('invoicing')">Log in as Invoicing</button>
     </div>
   </div>
@@ -312,12 +312,15 @@ async function doLogin(role) {
   if (!name) { showAlert('loginError', 'Please enter your name.'); return; }
   if (!pw) { showAlert('loginError', 'Please enter a password.'); return; }
   try {
-    const res = await fetch(SUPABASE_URL + '/rest/v1/settings?key=eq.order_' + role + '_password&select=value', { headers: H });
+    // Individual accounts per department, managed by HQ via the Members tab in report-hq.html
+    // (role = finance / production / invoicing) — not a single shared department password anymore.
+    const res = await fetch(SUPABASE_URL + '/rest/v1/members?select=id,name,password,active&role=eq.' + role, { headers: H });
     const data = await res.json();
-    if (!data.length || data[0].value !== pw) { showAlert('loginError', 'Incorrect password.'); return; }
-    reviewRole = role; reviewName = name;
+    const match = Array.isArray(data) ? data.find(m => m.active !== false && (m.name||'').trim().toUpperCase() === name.toUpperCase() && m.password === pw) : null;
+    if (!match) { showAlert('loginError', 'Name or password incorrect, or your account has not been set up for this department yet — ask HQ to add you under Members.'); return; }
+    reviewRole = role; reviewName = match.name;
     sessionStorage.setItem('order_review_role', role);
-    sessionStorage.setItem('order_review_name', name);
+    sessionStorage.setItem('order_review_name', reviewName);
     enterApp();
   } catch(e) { showAlert('loginError', 'Connection failed: ' + e.message); }
 }
