@@ -289,6 +289,11 @@
       <div class="tool-name">Sales Order</div>
       <span class="tbadge">NEW</span>
     </a>
+    <a class="tool" id="tool-order-review" href="order-review.html" style="display:none">
+      <div class="tool-icon">✅</div>
+      <div class="tool-name">Order Review</div>
+      <span class="tbadge">NEW</span>
+    </a>
   </div>
 
   <div class="sec-title">My Data</div>
@@ -917,6 +922,14 @@
       if (el.id !== 'tool-pos' && el.id !== 'tool-stock-check') el.style.display = 'none';
     });
   }
+  // Order Review access (finance/production/invoicing) is a separate grant from the main role above —
+  // show the tool card only for people HQ has given it to, via Members > Order Review.
+  supa.from('members').select('order_review_role').eq('name', userName).maybeSingle().then(({data}) => {
+    if (data && data.order_review_role) {
+      const el = document.getElementById('tool-order-review');
+      if (el) el.style.display = 'flex';
+    }
+  });
   loadMyTasks();
   loadWeekly();
 
