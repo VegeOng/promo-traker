@@ -638,10 +638,18 @@ function renderStageStamps(o) {
 function toggleOrderBody(el, orderId) {
   const body = el.querySelector('.order-body');
   const opening = !body.classList.contains('open');
+  const hadNewMsg = !!el.querySelector('.new-msg-badge');
   body.classList.toggle('open');
   if (opening && orderId) {
     markOrderRead(orderId);
     el.querySelector('.new-msg-badge')?.remove(); // Remove the red dot immediately, no need to wait for the next refresh
+    // There's a new reply waiting — jump straight to the message thread instead of leaving
+    // the reviewer at the top of the order, having to scroll past the item table to find it.
+    if (hadNewMsg) {
+      requestAnimationFrame(() => {
+        body.querySelector('.msg-thread')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
   }
 }
 function markOrderRead(orderId) {
