@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Sales Order — MamaVege</title>
 <script src="/supabase.min.js"></script>
+<script src="/jszip.min.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -327,8 +328,8 @@ textarea{resize:vertical;min-height:70px;}
     <div class="card">
       <div class="card-title">Attachments (Image / PDF, shared for the whole batch)</div>
       <div class="file-drop" onclick="document.getElementById('bulk_files').click()">
-        <input type="file" id="bulk_files" multiple accept="image/*,.pdf" onchange="handleBulkFilesPicked(this)">
-        📎 Click to select a file (e.g. a consolidated PO summary — AI will auto-split it by outlet)
+        <input type="file" id="bulk_files" multiple accept="image/*,.pdf,.zip" onchange="handleBulkFilesPicked(this)">
+        📎 Click to select a file (e.g. a consolidated PO summary — AI will auto-split it by outlet), or a .zip with one PO per outlet — AI will read each one and add a row per outlet
       </div>
       <div class="file-list" id="bulkFileList"></div>
       <div id="parseStatusBulk" style="font-size:12px;color:var(--t3);margin-top:8px;"></div>
@@ -803,7 +804,7 @@ function renderBulkTable() {
       </thead>
       <tbody>${bulkRows.map((r,idx) => `
         <tr>
-          <td><input type="text" class="bulk-outlet" value="${escH(r.outlet)}" placeholder="Outlet name" oninput="bulkCellInput(${idx},'outlet',this.value)"></td>
+          <td>${r.file ? `<span title="Attached: ${escH(r.file.name)}">📎</span> ` : ''}<input type="text" class="bulk-outlet" value="${escH(r.outlet)}" placeholder="Outlet name" oninput="bulkCellInput(${idx},'outlet',this.value)"></td>
           <td><input type="text" class="bulk-po" value="${escH(r.po_number)}" placeholder="PO#" oninput="bulkCellInput(${idx},'po_number',this.value)"></td>
           ${bulkSkus.map(s=>`<td><input type="number" class="bulk-qty" min="0" value="${r.qty[s]||''}" oninput="bulkQtyInput(${idx},'${escH(s)}',this.value)"></td>`).join('')}
           <td><button class="bulk-rm-btn" onclick="removeBulkRow(${idx})">×</button></td>
@@ -814,15 +815,86 @@ function renderBulkTable() {
 }
 
 function handleBulkFilesPicked(input) {
-  const newFiles = Array.from(input.files);
-  newFiles.forEach(f => bulkFiles.push(f));
+  const picked = Array.from(input.files);
   input.value = '';
+  const zipFile = picked.find(f => /\.zip$/i.test(f.name) || f.type === 'application/zip');
+  const otherFiles = picked.filter(f => f !== zipFile);
+
+  otherFiles.forEach(f => bulkFiles.push(f));
   renderBulkFileList();
-  if (newFiles.length) parsePOBulk(newFiles[newFiles.length - 1]);
+  if (otherFiles.length) parsePOBulk(otherFiles[otherFiles.length - 1]);
+
+  if (zipFile) handleBulkZipPicked(zipFile);
 }
 function renderBulkFileList() {
   document.getElementById('bulkFileList').innerHTML = bulkFiles.map((f,i) => `
     <div class="file-chip"><span>📎 ${escH(f.name)}</span><span class="rm-x" onclick="bulkFiles.splice(${i},1);renderBulkFileList()">Remove</span></div>`).join('');
+}
+
+// One zip = many separate, self-contained single-outlet POs (unlike parsePOBulk's AI
+// outlet-splitting, which is for ONE PO document that itself covers multiple outlets).
+// Each entry gets its own 'single'-mode AI read and lands in its own bulk row + its own
+// attachment, so it ends up attached to only that outlet's resulting order.
+async function handleBulkZipPicked(zipFile) {
+  const status = document.getElementById('parseStatusBulk');
+  status.textContent = `🤖 Unzipping "${zipFile.name}"…`;
+  let entries;
+  try {
+    const zip = await JSZip.loadAsync(zipFile);
+    entries = Object.values(zip.files).filter(e => !e.dir && /\.(pdf|jpe?g|png)$/i.test(e.name));
+    if (!entries.length) { status.textContent = '⚠️ No PDF/image files found inside the zip.'; return; }
+  } catch(e) {
+    status.textContent = '⚠️ Could not read the zip file: ' + e.message;
+    return;
+  }
+
+  let done = 0, failed = 0;
+  for (const entry of entries) {
+    const shortName = entry.name.split('/').pop();
+    status.textContent = `🤖 Reading ${done + failed + 1}/${entries.length} from the zip (${shortName})…`;
+    try {
+      const blob = await entry.async('blob');
+      const mediaType = /\.pdf$/i.test(shortName) ? 'application/pdf' : (/\.png$/i.test(shortName) ? 'image/png' : 'image/jpeg');
+      const file = new File([blob], shortName, { type: mediaType });
+      await parseOneZipEntryIntoRow(file);
+      done++;
+    } catch(e) {
+      console.warn('zip entry failed', entry.name, e);
+      failed++;
+    }
+  }
+  status.textContent = failed
+    ? `🤖 Read ${done}/${entries.length} file(s) from the zip (${failed} failed — check them manually) — please check the numbers before submitting.`
+    : `🤖 Read ${done} file(s) from the zip — please check the numbers before submitting.`;
+}
+
+async function parseOneZipEntryIntoRow(file) {
+  const { base64, mediaType } = await fileToBase64(file);
+  const res = await fetch('/api/parse-po', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mode: 'single', fileBase64: base64, mediaType, knownSkus: skuList.map(s=>({sku_name:s.sku_name, description:s.description, barcode:s.barcode})) })
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'AI parsing failed');
+
+  if (data.company && !document.getElementById('bulk_company').value.trim()) document.getElementById('bulk_company').value = data.company;
+  if (data.po_date && !document.getElementById('bulk_po_date').value) document.getElementById('bulk_po_date').value = data.po_date;
+
+  const qty = {};
+  let unknownCount = 0;
+  (data.items || []).forEach(it => {
+    const key = it.matched_sku || it.raw_label || ('⚠️ Unrecognized item ' + (++unknownCount));
+    if (!bulkSkus.includes(key)) bulkSkus.push(key);
+    qty[key] = (qty[key] || 0) + (it.qty || 0);
+    if (it.unit_price != null && bulkPrices[key] == null) bulkPrices[key] = it.unit_price;
+  });
+
+  const row = { outlet: data.outlet || file.name.replace(/\.[^.]+$/, ''), po_number: data.po_number || '', qty, file };
+  const blankIdx = bulkRows.findIndex(r => !r.outlet.trim() && !r.po_number.trim() && !r.file);
+  if (blankIdx >= 0) bulkRows[blankIdx] = row; else bulkRows.push(row);
+
+  renderBulkSkuPicker();
+  renderBulkTable();
 }
 
 async function submitBulkOrders() {
@@ -871,7 +943,8 @@ async function submitBulkOrders() {
         method: 'POST', headers: H,
         body: JSON.stringify(items.map(it => ({ order_id: orderId, ...it })))
       }));
-      if (bulkFiles.length) await uploadFileListToOrder(orderId, bulkFiles);
+      const mergedFiles = [...bulkFiles, ...validRows.map(r => r.file).filter(Boolean)];
+      if (mergedFiles.length) await uploadFileListToOrder(orderId, mergedFiles);
 
       showAlert('bulkSuccessBottom', `✅ Merged ${validRows.length} outlets' orders into one, shipping to "${warehouseName}".`);
       bulkRows = []; for (let i=0;i<8;i++) bulkRows.push({ outlet:'', po_number:'', qty:{} });
@@ -910,7 +983,10 @@ async function submitBulkOrders() {
         method: 'POST', headers: H,
         body: JSON.stringify(items.map(it => ({ order_id: orderId, ...it })))
       }));
-      if (bulkFiles.length) await uploadFileListToOrder(orderId, bulkFiles);
+      // A row with its own file (e.g. from a zip of per-outlet POs) attaches only that
+      // file; otherwise fall back to the shared batch attachment(s), as before.
+      const rowFiles = row.file ? [row.file] : bulkFiles;
+      if (rowFiles.length) await uploadFileListToOrder(orderId, rowFiles);
 
       okCount++;
     } catch(e) { console.warn('bulk row failed', row, e); }
