@@ -303,6 +303,37 @@ let reviewName = sessionStorage.getItem('order_review_name') || '';
 let allOrdersCache = [];
 let pendingBlockOrderId = null;
 
+// Reads the same localStorage-with-expiry values index.html's Hub login writes (userName/userRole),
+// so someone who already logged into the Hub isn't asked to type their password again here.
+function lsGet(key) {
+  const raw = localStorage.getItem(key);
+  if (!raw) return null;
+  try {
+    const item = JSON.parse(raw);
+    if (Date.now() > item.expiry) { localStorage.removeItem(key); return null; }
+    return item.value;
+  } catch { return null; }
+}
+
+// Single sign-on with the main Hub: if this person already logged into index.html as a member
+// (not the shared HQ password) and HQ has granted them an order_review_role, skip the login gate
+// entirely instead of making them type the same password a second time.
+async function tryHubSso() {
+  const hubName = lsGet('userName');
+  if (!hubName || lsGet('userRole') !== 'member') return false;
+  try {
+    const res = await fetch(SUPABASE_URL + '/rest/v1/members?select=name,active,order_review_role&name=eq.' + encodeURIComponent(hubName), { headers: H });
+    const data = await res.json();
+    const match = Array.isArray(data) ? data.find(m => m.active !== false && m.order_review_role) : null;
+    if (!match) return false;
+    reviewRole = match.order_review_role; reviewName = match.name;
+    sessionStorage.setItem('order_review_role', reviewRole);
+    sessionStorage.setItem('order_review_name', reviewName);
+    enterApp();
+    return true;
+  } catch(e) { return false; }
+}
+
 // ══════════════════════════════════════════
 // LOGIN
 // ══════════════════════════════════════════
@@ -330,6 +361,9 @@ async function doLogin(role) {
 function logout() {
   sessionStorage.removeItem('order_review_role');
   sessionStorage.removeItem('order_review_name');
+  // Also clear the Hub session, otherwise anyone who got in via SSO would be logged straight
+  // back in on reload and "Log Out" would look like it did nothing.
+  ['userName','userRole','userId','hq_auth','memberRole'].forEach(k => localStorage.removeItem(k));
   location.reload();
 }
 
@@ -342,7 +376,7 @@ function enterApp() {
   loadQueue(); loadShip();
 }
 
-window.addEventListener('load', () => { if (reviewRole && reviewName) enterApp(); });
+window.addEventListener('load', async () => { if (reviewRole && reviewName) { enterApp(); return; } await tryHubSso(); });
 
 function switchTab(name, el) {
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
