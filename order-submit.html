@@ -1170,20 +1170,23 @@ function startEdit(orderId) {
   window.scrollTo(0, 0);
 }
 
-// So a new reply doesn't sit buried in the list waiting to be noticed, the first order with
-// an unread message opens itself (and scrolls to its thread) as soon as the list renders.
+// So a new reply doesn't sit buried in the list waiting to be noticed, every order with an
+// unread message opens itself as soon as the list renders — not just the first one, since
+// there can be several at once and each one needs to actually be seen, not just the top hit.
 // loadMyOrders() can run before the user has switched to the "My Orders" tab (e.g. right after
 // login), so skip this while that panel isn't the one actually on screen — otherwise it would
 // mark a message "read" nobody has actually seen yet.
 function autoOpenFirstUnread(container) {
   const panel = container.closest('.panel');
   if (panel && !panel.classList.contains('active')) return;
-  for (const item of container.querySelectorAll('.order-item')) {
-    if (item.querySelector('.new-msg-badge')) {
-      toggleOrderBody(item, parseInt(item.dataset.orderId, 10));
-      return;
-    }
-  }
+  const matches = [...container.querySelectorAll('.order-item')].filter(item => item.querySelector('.new-msg-badge'));
+  if (!matches.length) return;
+  matches.forEach(item => toggleOrderBody(item, parseInt(item.dataset.orderId, 10)));
+  // Land the scroll on the first one — toggleOrderBody already queued each item's own
+  // scrollIntoView, and this one, queued last, is the one that wins.
+  requestAnimationFrame(() => {
+    matches[0].querySelector('.msg-thread')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
 }
 
 function toggleOrderBody(el, orderId) {
