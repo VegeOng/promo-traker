@@ -447,6 +447,7 @@ async function loadQueue() {
     if (!orders.length) { list.innerHTML = '<div class="empty"><div class="empty-icon">🎉</div><p>No orders pending review.</p></div>'; return; }
     const byOrder = byOrderFactory(items, msgs, files);
     list.innerHTML = renderGroupedQueue(orders, byOrder, '❌ Not Shippable · Waiting on Sales');
+    autoOpenFirstUnread(list);
     // An order only officially enters Finance Review once Finance opens a "Submitted" order; Production never claims it ahead of Finance
     if (reviewRole === 'finance') orders.filter(o=>o.status==='submitted').forEach(o => claimInReview(o.id));
   } catch(e) {
@@ -476,6 +477,7 @@ async function loadShip() {
     if (!orders.length) { list.innerHTML = '<div class="empty"><div class="empty-icon">📭</div><p>No orders pending shipment.</p></div>'; return; }
     const byOrder = byOrderFactory(items, msgs, files);
     list.innerHTML = renderGroupedQueue(orders, byOrder, '❌ Not Shippable · Waiting on Sales');
+    autoOpenFirstUnread(list);
   } catch(e) {
     list.innerHTML = '<div class="empty"><div class="empty-icon">❌</div><p>Failed to load.</p></div>';
   }
@@ -493,6 +495,7 @@ async function loadAll() {
     allOrdersCache = { orders, items, msgs, files };
     renderAllStats();
     renderAllList();
+    autoOpenFirstUnread(list); // Only on the initial load, not every filter/search keystroke that re-renders this list
   } catch(e) {
     list.innerHTML = '<div class="empty"><div class="empty-icon">❌</div><p>Failed to load.</p></div>';
   }
@@ -552,7 +555,7 @@ function renderOrderItem(o, { items, msgs, files }) {
   const needsReply = lastMsg && lastMsg.author_role !== reviewRole &&
     (!myLastRead || new Date(lastMsg.created_at) > new Date(myLastRead));
   return `
-    <div class="order-item" onclick="toggleOrderBody(this, ${o.id})">
+    <div class="order-item" data-order-id="${o.id}" onclick="toggleOrderBody(this, ${o.id})">
       <div class="order-item-top">
         <div>
           <div class="order-ref">${ref}${needsReply?' <span class="new-msg-badge">💬 New message — reply needed</span>':''}</div>
@@ -635,6 +638,22 @@ function renderStageStamps(o) {
     ${o.production_approved_by?`<span class="stage-stamp stamp-production">✅ Production Approved · ${escH(o.production_approved_by)} · ${fmtDT(o.production_approved_at)}</span>`:''}
   </div>`;
 }
+// So a new reply doesn't sit buried in the list waiting to be noticed, the first order with
+// an unread message opens itself (and scrolls to its thread) as soon as the list renders.
+// Every tab's list actually loads in the background the moment the app opens (not just the
+// visible one), so skip this on a panel the user isn't currently looking at — otherwise it
+// would mark a message "read" nobody has actually seen yet.
+function autoOpenFirstUnread(container) {
+  const panel = container.closest('.panel');
+  if (panel && !panel.classList.contains('active')) return;
+  for (const item of container.querySelectorAll('.order-item')) {
+    if (item.querySelector('.new-msg-badge')) {
+      toggleOrderBody(item, parseInt(item.dataset.orderId, 10));
+      return;
+    }
+  }
+}
+
 function toggleOrderBody(el, orderId) {
   const body = el.querySelector('.order-body');
   const opening = !body.classList.contains('open');

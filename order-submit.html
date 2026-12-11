@@ -1038,6 +1038,7 @@ async function loadMyOrders() {
     });
 
     list.innerHTML = orders.map(o => renderOrderItem(o, byOrder(o.id))).join('');
+    autoOpenFirstUnread(list);
   } catch(e) {
     list.innerHTML = '<div class="empty"><div class="empty-icon">❌</div><p>Failed to load. Please try again.</p></div>';
   }
@@ -1051,7 +1052,7 @@ function renderOrderItem(o, { items, msgs, files }) {
   const needsReply = lastMsg && lastMsg.author_role !== 'sales' &&
     (!o.sales_last_read_at || new Date(lastMsg.created_at) > new Date(o.sales_last_read_at));
   return `
-    <div class="order-item" onclick="toggleOrderBody(this, ${o.id})">
+    <div class="order-item" data-order-id="${o.id}" onclick="toggleOrderBody(this, ${o.id})">
       <div class="order-item-top">
         <div>
           <div class="order-ref">${ref}${needsReply?' <span class="new-msg-badge">💬 New message — reply needed</span>':''}</div>
@@ -1167,6 +1168,22 @@ function startEdit(orderId) {
     });
   document.querySelectorAll('.tab-btn')[0].click();
   window.scrollTo(0, 0);
+}
+
+// So a new reply doesn't sit buried in the list waiting to be noticed, the first order with
+// an unread message opens itself (and scrolls to its thread) as soon as the list renders.
+// loadMyOrders() can run before the user has switched to the "My Orders" tab (e.g. right after
+// login), so skip this while that panel isn't the one actually on screen — otherwise it would
+// mark a message "read" nobody has actually seen yet.
+function autoOpenFirstUnread(container) {
+  const panel = container.closest('.panel');
+  if (panel && !panel.classList.contains('active')) return;
+  for (const item of container.querySelectorAll('.order-item')) {
+    if (item.querySelector('.new-msg-badge')) {
+      toggleOrderBody(item, parseInt(item.dataset.orderId, 10));
+      return;
+    }
+  }
 }
 
 function toggleOrderBody(el, orderId) {
