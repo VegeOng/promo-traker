@@ -461,7 +461,7 @@ async function loadSkus() {
   try {
     const res = await fetch(SUPABASE_URL + '/rest/v1/sample_skus?order=sort_order.asc,sku_name.asc', { headers: H });
     const data = await res.json();
-    if (Array.isArray(data)) skuList = data.map(d => ({ sku_name: d.sku_name, sell_price: d.sell_price, description: d.description, barcode: d.barcode }));
+    if (Array.isArray(data)) skuList = data.map(d => ({ sku_name: d.sku_name, sell_price: d.sell_price, description: d.description, barcode: d.barcode, units_per_carton: d.units_per_carton }));
   } catch(e) { skuList = []; }
 }
 
