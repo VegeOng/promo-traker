@@ -138,6 +138,7 @@ textarea{resize:vertical;min-height:70px;}
 .bulk-table input.bulk-outlet{min-width:160px;}
 .bulk-table input.bulk-po{min-width:100px;}
 .bulk-table input.bulk-qty{width:70px;text-align:right;}
+.bulk-ctn-hint{font-size:10px;color:var(--t3);text-align:right;margin-top:2px;min-height:12px;}
 .bulk-price-row th{background:var(--s1);position:sticky;top:30px;padding-top:2px;padding-bottom:6px;}
 .bulk-table input.bulk-price{width:70px;text-align:right;font-weight:600;}
 .bulk-rm-btn{width:26px;height:26px;border:none;background:var(--red-bg);color:var(--red);border-radius:6px;cursor:pointer;font-size:14px;}
@@ -761,8 +762,21 @@ function removeBulkRow(idx) {
 function bulkCellInput(idx, field, value) {
   bulkRows[idx][field] = value;
 }
+function bulkUnitsPerCarton(sku) {
+  const s = skuList.find(x => x.sku_name === sku);
+  return s && s.units_per_carton ? s.units_per_carton : null;
+}
+function bulkCtnHintText(sku, qty) {
+  const upc = bulkUnitsPerCarton(sku);
+  if (!upc || !qty) return '';
+  const ctn = qty / upc;
+  return `= ${ctn % 1 === 0 ? ctn : ctn.toFixed(2)} CTN`;
+}
 function bulkQtyInput(idx, sku, value) {
-  bulkRows[idx].qty[sku] = parseFloat(value) || 0;
+  const qty = parseFloat(value) || 0;
+  bulkRows[idx].qty[sku] = qty;
+  const hint = document.getElementById(`bulkCtnHint-${idx}-${sku}`);
+  if (hint) hint.textContent = bulkCtnHintText(sku, qty);
   recalcBulkTotal();
 }
 function bulkPriceInput(sku, value) {
@@ -807,7 +821,7 @@ function renderBulkTable() {
         <tr>
           <td>${r.file ? `<span title="Attached: ${escH(r.file.name)}">📎</span> ` : ''}<input type="text" class="bulk-outlet" value="${escH(r.outlet)}" placeholder="Outlet name" oninput="bulkCellInput(${idx},'outlet',this.value)"></td>
           <td><input type="text" class="bulk-po" value="${escH(r.po_number)}" placeholder="PO#" oninput="bulkCellInput(${idx},'po_number',this.value)"></td>
-          ${bulkSkus.map(s=>`<td><input type="number" class="bulk-qty" min="0" value="${r.qty[s]||''}" oninput="bulkQtyInput(${idx},'${escH(s)}',this.value)"></td>`).join('')}
+          ${bulkSkus.map(s=>`<td><input type="number" class="bulk-qty" min="0" value="${r.qty[s]||''}" oninput="bulkQtyInput(${idx},'${escH(s)}',this.value)"><div class="bulk-ctn-hint" id="bulkCtnHint-${idx}-${escH(s)}">${bulkCtnHintText(s, r.qty[s]||0)}</div></td>`).join('')}
           <td><button class="bulk-rm-btn" onclick="removeBulkRow(${idx})">×</button></td>
         </tr>`).join('')}
       </tbody>
