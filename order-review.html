@@ -105,7 +105,6 @@ textarea{resize:vertical;min-height:70px;}
 .prod-table th{background:var(--s2);padding:8px 12px;text-align:left;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--t3);}
 .prod-table td{padding:9px 12px;border-top:1px solid var(--b1);}
 .prod-table tr:first-child td{border-top:none;}
-.prod-table input.ship-qty{padding:5px 8px;font-size:12px;width:90px;}
 
 .file-chip{display:inline-flex;align-items:center;background:var(--s2);border:1px solid var(--b1);border-radius:8px;padding:7px 10px;font-size:12px;margin:0 6px 6px 0;}
 .file-chip a{color:var(--green);text-decoration:none;font-weight:600;}
@@ -224,7 +223,7 @@ textarea{resize:vertical;min-height:70px;}
     </div>
     <div class="login-card">
       <h3>📝 Invoicing</h3>
-      <p>Third stage: check the actual shipped quantity, enter the Invoice number/date, and confirm shipment.</p>
+      <p>Third stage: enter the Invoice number/date and confirm shipment.</p>
       <div class="field"><label>Your Name</label><input type="text" id="invoicingName" placeholder="e.g. May"></div>
       <div class="field"><label>Your Password</label><input type="password" id="invoicingPw" onkeydown="if(event.key==='Enter')doLogin('invoicing')"></div>
       <button class="btn-primary" onclick="doLogin('invoicing')">Log in as Invoicing</button>
@@ -250,7 +249,7 @@ textarea{resize:vertical;min-height:70px;}
     </div>
 
     <div class="panel" id="panel-ship">
-      <div class="page-title"><h2>📝 Invoicing / Pending Shipment</h2><p>Orders forwarded here once Production confirms stock — Invoicing checks the actual shipped quantity + enters the Invoice before confirming shipment.</p></div>
+      <div class="page-title"><h2>📝 Invoicing / Pending Shipment</h2><p>Orders forwarded here once Production confirms stock — Invoicing enters the Invoice number/date before confirming shipment.</p></div>
       <div class="alert alert-success" id="shipSuccess"></div>
       <div class="alert alert-error" id="shipError"></div>
       <div id="shipList"><div class="loading">Loading…</div></div>
@@ -571,13 +570,11 @@ function renderOrderItem(o, { items, msgs, files }) {
           ${o.invoice_number?`<div class="detail-item"><label>Invoice Number</label><p>${escH(o.invoice_number)}</p></div>`:''}
           ${o.invoice_date?`<div class="detail-item"><label>Invoice Date</label><p>${escH(o.invoice_date)}</p></div>`:''}
           ${o.shipping_method?`<div class="detail-item"><label>Shipping Method</label><p>${escH(o.shipping_method)}</p></div>`:''}
-          ${o.unfulfilled_amount!=null?`<div class="detail-item" style="grid-column:1/-1"><label>Unfulfilled Amount</label><p style="color:var(--amber)">RM ${Number(o.unfulfilled_amount).toFixed(2)}</p></div>`:''}
         </div>
         <table class="prod-table" id="itemtable-${o.id}">
-          <thead><tr><th>SKU</th><th>Ordered Qty</th><th>${canShip?'Actual Shipped Qty':'Shipped Qty'}</th><th>Unit Price</th><th>Subtotal</th></tr></thead>
+          <thead><tr><th>SKU</th><th>Ordered Qty</th><th>Unit Price</th><th>Subtotal</th></tr></thead>
           <tbody>${items.map(it=>`<tr data-item-id="${it.id}">
             <td>${escH(it.sku)}</td><td>${escH(it.ordered_qty)}</td>
-            <td>${canShip?`<input type="number" class="ship-qty" min="0" placeholder="${it.ordered_qty}">`:(it.shipped_qty!=null?escH(it.shipped_qty):'—')}</td>
             <td>${it.unit_price!=null?'RM '+Number(it.unit_price).toFixed(2):'—'}</td>
             <td>${it.line_total!=null?'RM '+Number(it.line_total).toFixed(2):'—'}</td>
           </tr>`).join('')}</tbody>
@@ -672,10 +669,10 @@ async function sendReviewMessage(orderId) {
 }
 
 async function approveOrder(orderId) {
-  // Finance approves -> forward to Production to check stock; Production approves -> forward to Invoicing to enter actual shipped qty + Invoice
+  // Finance approves -> forward to Production to check stock; Production approves -> forward to Invoicing to enter the Invoice
   const isFinal = reviewRole === 'production';
   const nextStatus = isFinal ? 'invoicing' : 'production_review';
-  const confirmMsg = isFinal ? 'Confirm stock is roughly sufficient, and forward to Invoicing to check the actual shipped quantity?' : 'Confirm there are no issues on the Finance side, and forward to Production to check stock?';
+  const confirmMsg = isFinal ? 'Confirm stock is roughly sufficient, and forward to Invoicing?' : 'Confirm there are no issues on the Finance side, and forward to Production to check stock?';
   const noteBody = isFinal ? '✅ Production has confirmed stock, forwarded to Invoicing.' : '✅ Finance has confirmed, forwarded to Production to check stock.';
   if (!confirm(confirmMsg)) return;
   try {
@@ -765,44 +762,12 @@ async function confirmShip(orderId) {
       if (btn) { btn.disabled = false; btn.textContent = '🚚 Confirm Shipped'; }
       return;
     }
-    const rows = document.querySelectorAll('#itemtable-' + orderId + ' tbody tr');
-    const updates = [];
-    let unfulfilled = 0;
-    // No default here — an empty box must never silently become "shipped 0". Invoicing has to
-    // look at what's actually going out and type it, even when it matches the ordered qty.
-    for (const row of rows) {
-      const shippedInput = row.querySelector('.ship-qty');
-      if (!shippedInput || shippedInput.value.trim() === '') {
-        showAlert('shipError', '⚠️ Please fill in Actual Shipped Qty for every line before confirming shipment.');
-        if (btn) { btn.disabled = false; btn.textContent = '🚚 Confirm Shipped'; }
-        return;
-      }
-    }
-    for (const row of rows) {
-      const itemId = row.dataset.itemId;
-      const shippedInput = row.querySelector('.ship-qty');
-      const shippedQty = parseFloat(shippedInput.value) || 0;
-      updates.push({ itemId, shippedQty });
-    }
-    for (const u of updates) {
-      await assertOk(await fetch(SUPABASE_URL + '/rest/v1/order_items?id=eq.' + u.itemId, {
-        method: 'PATCH', headers: H, body: JSON.stringify({ shipped_qty: u.shippedQty })
-      }));
-    }
-    const itemsRes = await assertOk(await fetch(SUPABASE_URL + '/rest/v1/order_items?order_id=eq.' + orderId, { headers: H }));
-    const freshItems = await itemsRes.json();
-    freshItems.forEach(it => {
-      if (it.unit_price != null) {
-        const gap = Math.max(0, (it.ordered_qty||0) - (it.shipped_qty||0));
-        unfulfilled += gap * it.unit_price;
-      }
-    });
     await assertOk(await fetch(SUPABASE_URL + '/rest/v1/orders?id=eq.' + orderId, {
       method: 'PATCH', headers: H,
       body: JSON.stringify({
         status: 'shipped', invoice_number: invNo, invoice_date: invDate || null,
         shipped_by: reviewName, shipped_at: new Date().toISOString(),
-        unfulfilled_amount: unfulfilled, shipping_method: shippingMethod
+        shipping_method: shippingMethod
       })
     }));
     await deleteOrderAttachments(orderId);

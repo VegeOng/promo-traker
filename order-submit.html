@@ -1074,13 +1074,11 @@ function renderOrderItem(o, { items, msgs, files }) {
           ${o.invoice_date?`<div class="detail-item"><label>Invoice Date</label><p>${escH(o.invoice_date)}</p></div>`:''}
           ${o.shipping_method?`<div class="detail-item"><label>Shipping Method</label><p>${escH(o.shipping_method)}</p></div>`:''}
           ${o.notes?`<div class="detail-item" style="grid-column:1/-1"><label>Notes</label><p>${escH(o.notes)}</p></div>`:''}
-          ${o.unfulfilled_amount!=null?`<div class="detail-item" style="grid-column:1/-1"><label>Unfulfilled Amount</label><p style="color:var(--amber)">RM ${Number(o.unfulfilled_amount).toFixed(2)}</p></div>`:''}
         </div>
         <table class="prod-table">
-          <thead><tr><th>SKU</th><th>Ordered Qty</th><th>Shipped Qty</th><th>Unit Price</th><th>Subtotal</th></tr></thead>
+          <thead><tr><th>SKU</th><th>Ordered Qty</th><th>Unit Price</th><th>Subtotal</th></tr></thead>
           <tbody>${items.map(it=>`<tr>
             <td>${escH(it.sku)}</td><td>${escH(it.ordered_qty)}</td>
-            <td>${it.shipped_qty!=null?escH(it.shipped_qty):'—'}</td>
             <td>${it.unit_price!=null?'RM '+Number(it.unit_price).toFixed(2):'—'}</td>
             <td>${it.line_total!=null?'RM '+Number(it.line_total).toFixed(2):'—'}</td>
           </tr>`).join('')}</tbody>
