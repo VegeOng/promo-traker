@@ -568,9 +568,12 @@
           <option value="marketing">Marketing</option>
           <option value="china">China</option>
           <option value="merchandiser">Merchandiser</option>
-          <option value="finance">Finance (Order Review)</option>
-          <option value="production">Production (Order Review)</option>
-          <option value="invoicing">Invoicing (Order Review)</option>
+        </select>
+        <select id="new-member-review-role">
+          <option value="">No Order Review access</option>
+          <option value="finance">+ Order Review: Finance</option>
+          <option value="production">+ Order Review: Production</option>
+          <option value="invoicing">+ Order Review: Invoicing</option>
         </select>
         <button class="btn-add" onclick="addMember()">+ Add</button>
       </div>
@@ -1087,7 +1090,8 @@ function renderMembers(){
   list.innerHTML=members.map(m=>`
     <div class="member-row" id="mrow-${m.id}" style="${m.active===false?'opacity:.5;background:#f9fafb':''}">
       <span class="m-name">${m.name}${m.active===false?' <span style="font-size:10px;background:#fee2e2;color:#dc2626;padding:2px 7px;border-radius:10px;font-weight:700">INACTIVE</span>':''}</span>
-      <span class="role-badge ${m.role||'sales'}">${m.role==='marketing'?'Marketing':m.role==='china'?'China':m.role==='merchandiser'?'Merchandiser':m.role==='finance'?'Finance':m.role==='production'?'Production':m.role==='invoicing'?'Invoicing':'Sales'}</span>
+      <span class="role-badge ${m.role||'sales'}">${m.role==='marketing'?'Marketing':m.role==='china'?'China':m.role==='merchandiser'?'Merchandiser':'Sales'}</span>
+      ${m.order_review_role ? `<span class="role-badge ${m.order_review_role}">Order Review: ${m.order_review_role==='finance'?'Finance':m.order_review_role==='production'?'Production':'Invoicing'}</span>` : ''}
       <span class="pw-badge ${m.password?'set':'unset'}">${m.password?'✓ Password':'⚠ No password'}</span>
       <span class="kpi-badge">KPI: RM ${Number(m.monthly_kpi||0).toLocaleString()}</span>
       <span class="phone-badge ${m.phone?'set':'unset'}">${m.phone?'📞 '+escHtml(m.phone):'⚠ No phone'}</span>
@@ -1095,6 +1099,7 @@ function renderMembers(){
         ? `<button class="btn-save" onclick="toggleActive(${m.id},true)" style="background:#dcfce7;color:#166534;border-color:#bbf7d0">✅ Reactivate</button>`
         : `<button class="btn-editname" onclick="toggleNameEdit(${m.id})">Name</button>
       <button class="btn-role" onclick="toggleRoleEdit(${m.id})">Role</button>
+      <button class="btn-role" onclick="toggleReviewRoleEdit(${m.id})">Order Review</button>
       <button class="btn-setpw" onclick="togglePwEdit(${m.id})">Password</button>
       <button class="btn-kpi" onclick="toggleKpiEdit(${m.id})">KPI</button>
       <button class="btn-phone" onclick="togglePhoneEdit(${m.id})">Phone</button>
@@ -1116,12 +1121,19 @@ function renderMembers(){
           <option value="marketing" ${m.role==='marketing'?'selected':''}>Marketing</option>
           <option value="china" ${m.role==='china'?'selected':''}>China</option>
           <option value="merchandiser" ${m.role==='merchandiser'?'selected':''}>Merchandiser</option>
-          <option value="finance" ${m.role==='finance'?'selected':''}>Finance (Order Review)</option>
-          <option value="production" ${m.role==='production'?'selected':''}>Production (Order Review)</option>
-          <option value="invoicing" ${m.role==='invoicing'?'selected':''}>Invoicing (Order Review)</option>
         </select>
         <button class="btn-save" onclick="saveRole(${m.id})">Save</button>
         <button class="btn-cancel" onclick="toggleRoleEdit(${m.id})">Cancel</button>
+      </div>
+      <div class="pw-edit-row" id="reviewroleedit-${m.id}">
+        <select id="reviewroleval-${m.id}">
+          <option value="" ${!m.order_review_role?'selected':''}>No Order Review access</option>
+          <option value="finance" ${m.order_review_role==='finance'?'selected':''}>Finance</option>
+          <option value="production" ${m.order_review_role==='production'?'selected':''}>Production</option>
+          <option value="invoicing" ${m.order_review_role==='invoicing'?'selected':''}>Invoicing</option>
+        </select>
+        <button class="btn-save" onclick="saveReviewRole(${m.id})">Save</button>
+        <button class="btn-cancel" onclick="toggleReviewRoleEdit(${m.id})">Cancel</button>
       </div>
       <div class="pw-edit-row" id="pwedit-${m.id}">
         <input type="text" id="pwval-${m.id}" placeholder="New password">
@@ -1138,15 +1150,17 @@ function renderMembers(){
 
 function toggleNameEdit(id){const r=document.getElementById('nameedit-'+id);r.classList.toggle('open');if(r.classList.contains('open'))document.getElementById('nameval-'+id).focus();}
 function toggleRoleEdit(id){document.getElementById('roleedit-'+id).classList.toggle('open');}
+function toggleReviewRoleEdit(id){document.getElementById('reviewroleedit-'+id).classList.toggle('open');}
 function togglePwEdit(id){const r=document.getElementById('pwedit-'+id);r.classList.toggle('open');if(r.classList.contains('open'))document.getElementById('pwval-'+id).focus();}
 function toggleKpiEdit(id){const r=document.getElementById('kpiedit-'+id);r.classList.toggle('open');if(r.classList.contains('open'))document.getElementById('kpival-'+id).focus();}
 function togglePhoneEdit(id){const r=document.getElementById('phoneedit-'+id);r.classList.toggle('open');if(r.classList.contains('open'))document.getElementById('phoneval-'+id).focus();}
 async function saveName(id){const inp=document.getElementById('nameval-'+id);const newName=inp.value.trim();if(!newName){inp.style.borderColor='var(--red)';return;}const oldName=members.find(m=>m.id===id)?.name;if(newName===oldName){toggleNameEdit(id);return;}if(!confirm(`Change name from "${oldName}" to "${newName}"?\nAll past reports will be updated.`))return;try{await fetch(SUPA_URL+'/rest/v1/members?id=eq.'+id,{method:'PATCH',headers:H,body:JSON.stringify({name:newName})});await fetch(SUPA_URL+'/rest/v1/daily_reports?name=eq.'+encodeURIComponent(oldName),{method:'PATCH',headers:H,body:JSON.stringify({name:newName})});await fetch(SUPA_URL+'/rest/v1/weekly_reports?name=eq.'+encodeURIComponent(oldName),{method:'PATCH',headers:H,body:JSON.stringify({name:newName})});await loadMembers();renderMembers();}catch(e){alert('Failed.');}}
 async function saveRole(id){const val=document.getElementById('roleval-'+id).value;try{await fetch(SUPA_URL+'/rest/v1/members?id=eq.'+id,{method:'PATCH',headers:H,body:JSON.stringify({role:val})});await loadMembers();renderMembers();}catch(e){alert('Failed.');}}
+async function saveReviewRole(id){const val=document.getElementById('reviewroleval-'+id).value;try{await fetch(SUPA_URL+'/rest/v1/members?id=eq.'+id,{method:'PATCH',headers:H,body:JSON.stringify({order_review_role:val||null})});await loadMembers();renderMembers();}catch(e){alert('Failed. Make sure the "order_review_role" column exists on the members table (see docs/supabase-members-order-review-role.sql).');}}
 async function savePassword(id){const inp=document.getElementById('pwval-'+id);const pw=inp.value.trim();if(!pw){inp.style.borderColor='var(--red)';return;}try{await fetch(SUPA_URL+'/rest/v1/members?id=eq.'+id,{method:'PATCH',headers:H,body:JSON.stringify({password:pw})});await loadMembers();renderMembers();}catch(e){alert('Failed.');}}
 async function saveKpi(id){const inp=document.getElementById('kpival-'+id);const kpi=parseFloat(inp.value)||0;try{await fetch(SUPA_URL+'/rest/v1/members?id=eq.'+id,{method:'PATCH',headers:H,body:JSON.stringify({monthly_kpi:kpi})});await loadMembers();renderMembers();}catch(e){alert('Failed.');}}
 async function savePhone(id){const inp=document.getElementById('phoneval-'+id);const phone=inp.value.trim();try{await fetch(SUPA_URL+'/rest/v1/members?id=eq.'+id,{method:'PATCH',headers:H,body:JSON.stringify({phone:phone||null})});await loadMembers();renderMembers();}catch(e){alert('Failed. Make sure the "phone" column exists on the members table (see SQL in outlet-stock-check.html).');}}
-async function addMember(){const inp=document.getElementById('new-member-name');const pwInp=document.getElementById('new-member-pw');const roleInp=document.getElementById('new-member-role');const name=inp.value.trim();const pw=pwInp.value.trim();const role=roleInp.value;if(!name){inp.style.borderColor='var(--red)';return;}inp.style.borderColor='';try{await db('members',{method:'POST',body:JSON.stringify({name,password:pw||null,monthly_kpi:0,role})});inp.value='';pwInp.value='';roleInp.value='sales';await loadMembers();renderMembers();}catch(e){alert('Failed.');}}
+async function addMember(){const inp=document.getElementById('new-member-name');const pwInp=document.getElementById('new-member-pw');const roleInp=document.getElementById('new-member-role');const reviewRoleInp=document.getElementById('new-member-review-role');const name=inp.value.trim();const pw=pwInp.value.trim();const role=roleInp.value;const order_review_role=reviewRoleInp.value||null;if(!name){inp.style.borderColor='var(--red)';return;}inp.style.borderColor='';try{await db('members',{method:'POST',body:JSON.stringify({name,password:pw||null,monthly_kpi:0,role,order_review_role})});inp.value='';pwInp.value='';roleInp.value='sales';reviewRoleInp.value='';await loadMembers();renderMembers();}catch(e){alert('Failed.');}}
 async function toggleActive(id, activate){
   const label = activate ? 'reactivate' : 'deactivate';
   if(!confirm(`Are you sure you want to ${label} this member?`)) return;

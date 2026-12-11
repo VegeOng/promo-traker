@@ -443,9 +443,12 @@
           <option value="sales">Sales</option>
           <option value="marketing">Marketing</option>
           <option value="china">China</option>
-          <option value="finance">Finance (Order Review)</option>
-          <option value="production">Production (Order Review)</option>
-          <option value="invoicing">Invoicing (Order Review)</option>
+        </select>
+        <select id="new-member-review-role">
+          <option value="">No Order Review access</option>
+          <option value="finance">+ Order Review: Finance</option>
+          <option value="production">+ Order Review: Production</option>
+          <option value="invoicing">+ Order Review: Invoicing</option>
         </select>
         <button class="btn-add" onclick="addMember()">+ Add</button>
       </div>
@@ -918,11 +921,13 @@ function renderMembers() {
   list.innerHTML=members.map(m=>`
     <div class="member-row" id="mrow-${m.id}">
       <span class="m-name">${m.name}</span>
-      <span class="role-badge ${m.role||'sales'}">${m.role==='marketing'?'Marketing':m.role==='china'?'China':m.role==='finance'?'Finance':m.role==='production'?'Production':m.role==='invoicing'?'Invoicing':'Sales'}</span>
+      <span class="role-badge ${m.role||'sales'}">${m.role==='marketing'?'Marketing':m.role==='china'?'China':'Sales'}</span>
+      ${m.order_review_role ? `<span class="role-badge ${m.order_review_role}">Order Review: ${m.order_review_role==='finance'?'Finance':m.order_review_role==='production'?'Production':'Invoicing'}</span>` : ''}
       <span class="pw-badge ${m.password?'set':'unset'}">${m.password?'✓ Password':'⚠ No password'}</span>
       <span class="kpi-badge">KPI: RM ${Number(m.monthly_kpi||0).toLocaleString()}</span>
       <button class="btn-editname" onclick="toggleNameEdit(${m.id})">Name</button>
       <button class="btn-role" onclick="toggleRoleEdit(${m.id})">Role</button>
+      <button class="btn-role" onclick="toggleReviewRoleEdit(${m.id})">Order Review</button>
       <button class="btn-setpw" onclick="togglePwEdit(${m.id})">Password</button>
       <button class="btn-kpi" onclick="toggleKpiEdit(${m.id})">KPI</button>
       <button class="btn-del" onclick="deleteMember(${m.id},'${m.name.replace(/'/g,"\\'")}')">Remove</button>
@@ -936,12 +941,19 @@ function renderMembers() {
           <option value="sales" ${(m.role||'sales')==='sales'?'selected':''}>Sales</option>
           <option value="marketing" ${m.role==='marketing'?'selected':''}>Marketing</option>
           <option value="china" ${m.role==='china'?'selected':''}>China</option>
-          <option value="finance" ${m.role==='finance'?'selected':''}>Finance (Order Review)</option>
-          <option value="production" ${m.role==='production'?'selected':''}>Production (Order Review)</option>
-          <option value="invoicing" ${m.role==='invoicing'?'selected':''}>Invoicing (Order Review)</option>
         </select>
         <button class="btn-save" onclick="saveRole(${m.id})">Save</button>
         <button class="btn-cancel" onclick="toggleRoleEdit(${m.id})">Cancel</button>
+      </div>
+      <div class="pw-edit-row" id="reviewroleedit-${m.id}">
+        <select id="reviewroleval-${m.id}">
+          <option value="" ${!m.order_review_role?'selected':''}>No Order Review access</option>
+          <option value="finance" ${m.order_review_role==='finance'?'selected':''}>Finance</option>
+          <option value="production" ${m.order_review_role==='production'?'selected':''}>Production</option>
+          <option value="invoicing" ${m.order_review_role==='invoicing'?'selected':''}>Invoicing</option>
+        </select>
+        <button class="btn-save" onclick="saveReviewRole(${m.id})">Save</button>
+        <button class="btn-cancel" onclick="toggleReviewRoleEdit(${m.id})">Cancel</button>
       </div>
       <div class="pw-edit-row" id="pwedit-${m.id}">
         <input type="text" id="pwval-${m.id}" placeholder="New password">
@@ -958,6 +970,7 @@ function renderMembers() {
 
 function toggleNameEdit(id){const r=document.getElementById('nameedit-'+id);r.classList.toggle('open');if(r.classList.contains('open'))document.getElementById('nameval-'+id).focus();}
 function toggleRoleEdit(id){document.getElementById('roleedit-'+id).classList.toggle('open');}
+function toggleReviewRoleEdit(id){document.getElementById('reviewroleedit-'+id).classList.toggle('open');}
 function togglePwEdit(id){const r=document.getElementById('pwedit-'+id);r.classList.toggle('open');if(r.classList.contains('open'))document.getElementById('pwval-'+id).focus();}
 function toggleKpiEdit(id){const r=document.getElementById('kpiedit-'+id);r.classList.toggle('open');if(r.classList.contains('open'))document.getElementById('kpival-'+id).focus();}
 
@@ -975,13 +988,14 @@ async function saveName(id){
   }catch(e){alert('Failed.');}
 }
 async function saveRole(id){const val=document.getElementById('roleval-'+id).value;try{await fetch(SUPA_URL+'/rest/v1/members?id=eq.'+id,{method:'PATCH',headers:H,body:JSON.stringify({role:val})});await loadMembers();renderMembers();}catch(e){alert('Failed.');}}
+async function saveReviewRole(id){const val=document.getElementById('reviewroleval-'+id).value;try{await fetch(SUPA_URL+'/rest/v1/members?id=eq.'+id,{method:'PATCH',headers:H,body:JSON.stringify({order_review_role:val||null})});await loadMembers();renderMembers();}catch(e){alert('Failed. Make sure the "order_review_role" column exists on the members table (see docs/supabase-members-order-review-role.sql).');}}
 async function savePassword(id){const inp=document.getElementById('pwval-'+id);const pw=inp.value.trim();if(!pw){inp.style.borderColor='var(--red)';return;}try{await fetch(SUPA_URL+'/rest/v1/members?id=eq.'+id,{method:'PATCH',headers:H,body:JSON.stringify({password:pw})});await loadMembers();renderMembers();}catch(e){alert('Failed.');}}
 async function saveKpi(id){const inp=document.getElementById('kpival-'+id);const kpi=parseFloat(inp.value)||0;try{await fetch(SUPA_URL+'/rest/v1/members?id=eq.'+id,{method:'PATCH',headers:H,body:JSON.stringify({monthly_kpi:kpi})});await loadMembers();renderMembers();}catch(e){alert('Failed.');}}
 async function addMember(){
-  const inp=document.getElementById('new-member-name');const pwInp=document.getElementById('new-member-pw');const roleInp=document.getElementById('new-member-role');
-  const name=inp.value.trim();const pw=pwInp.value.trim();const role=roleInp.value;
+  const inp=document.getElementById('new-member-name');const pwInp=document.getElementById('new-member-pw');const roleInp=document.getElementById('new-member-role');const reviewRoleInp=document.getElementById('new-member-review-role');
+  const name=inp.value.trim();const pw=pwInp.value.trim();const role=roleInp.value;const order_review_role=reviewRoleInp.value||null;
   if(!name){inp.style.borderColor='var(--red)';return;}inp.style.borderColor='';
-  try{await db('members',{method:'POST',body:JSON.stringify({name,password:pw||null,monthly_kpi:0,role})});inp.value='';pwInp.value='';roleInp.value='sales';await loadMembers();renderMembers();}
+  try{await db('members',{method:'POST',body:JSON.stringify({name,password:pw||null,monthly_kpi:0,role,order_review_role})});inp.value='';pwInp.value='';roleInp.value='sales';reviewRoleInp.value='';await loadMembers();renderMembers();}
   catch(e){alert('Failed.');}
 }
 async function deleteMember(id,name){

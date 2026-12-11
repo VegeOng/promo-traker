@@ -204,7 +204,7 @@ textarea{resize:vertical;min-height:70px;}
 <div class="main" id="loginGate">
   <div class="page-title">
     <h2>🔒 Finance / Production / Invoicing Login</h2>
-    <p>Each person logs in with their own name + password. HQ adds/removes accounts under Members in report-hq.html (set the role to Finance / Production / Invoicing) — there's no more single shared department password.</p>
+    <p>Each person logs in with their own name + password. HQ grants/removes Order Review access under Members in report-hq.html (separate from that person's main Hub role) — there's no more single shared department password.</p>
   </div>
   <div class="alert alert-error" id="loginError"></div>
   <div class="login-grid">
@@ -313,8 +313,10 @@ async function doLogin(role) {
   if (!pw) { showAlert('loginError', 'Please enter a password.'); return; }
   try {
     // Individual accounts per department, managed by HQ via the Members tab in report-hq.html
-    // (role = finance / production / invoicing) — not a single shared department password anymore.
-    const res = await fetch(SUPABASE_URL + '/rest/v1/members?select=id,name,password,active&role=eq.' + role, { headers: H });
+    // (order_review_role = finance / production / invoicing — separate from a member's main Hub
+    // role, so e.g. a Marketing person can also have Production order-review access) — not a
+    // single shared department password anymore.
+    const res = await fetch(SUPABASE_URL + '/rest/v1/members?select=id,name,password,active&order_review_role=eq.' + role, { headers: H });
     const data = await res.json();
     const match = Array.isArray(data) ? data.find(m => m.active !== false && (m.name||'').trim().toUpperCase() === name.toUpperCase() && m.password === pw) : null;
     if (!match) { showAlert('loginError', 'Name or password incorrect, or your account has not been set up for this department yet — ask HQ to add you under Members.'); return; }
