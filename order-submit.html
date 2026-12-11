@@ -1037,19 +1037,26 @@ async function loadMyOrders() {
       files: files.filter(f=>f.order_id===id),
     });
 
-    list.innerHTML = orders.map(o => renderOrderItem(o, byOrder(o.id))).join('');
+    // An order waiting on a reply shouldn't be buried wherever its date happens to place it —
+    // bring it to the top of the list (stable sort, so everything else keeps its order).
+    const sortedOrders = [...orders].sort((a, b) => orderNeedsReply(b, byOrder(b.id).msgs) - orderNeedsReply(a, byOrder(a.id).msgs));
+    list.innerHTML = sortedOrders.map(o => renderOrderItem(o, byOrder(o.id))).join('');
   } catch(e) {
     list.innerHTML = '<div class="empty"><div class="empty-icon">❌</div><p>Failed to load. Please try again.</p></div>';
   }
 }
 
+// The last message wasn't left by me (sales) AND it's newer than the last time I opened this order = genuinely unread
+function orderNeedsReply(o, msgs) {
+  const lastMsg = msgs.length ? msgs[msgs.length-1] : null;
+  return !!(lastMsg && lastMsg.author_role !== 'sales' &&
+    (!o.sales_last_read_at || new Date(lastMsg.created_at) > new Date(o.sales_last_read_at)));
+}
+
 function renderOrderItem(o, { items, msgs, files }) {
   const ref = 'ORD-' + String(o.id).padStart(5,'0');
   const lastBlockMsg = o.status === 'blocked' ? [...msgs].reverse().find(m => m.author_role !== 'sales') : null;
-  // The last message wasn't left by me (sales) AND it's newer than the last time I opened this order = genuinely unread
-  const lastMsg = msgs.length ? msgs[msgs.length-1] : null;
-  const needsReply = lastMsg && lastMsg.author_role !== 'sales' &&
-    (!o.sales_last_read_at || new Date(lastMsg.created_at) > new Date(o.sales_last_read_at));
+  const needsReply = orderNeedsReply(o, msgs);
   return `
     <div class="order-item" onclick="toggleOrderBody(this, ${o.id})">
       <div class="order-item-top">

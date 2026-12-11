@@ -420,12 +420,25 @@ function byOrderFactory(items, msgs, files) {
   return id => ({ items: items.filter(i=>i.order_id===id), msgs: msgs.filter(m=>m.order_id===id), files: files.filter(f=>f.order_id===id) });
 }
 
+// The last message wasn't left by me (the department currently logged in) AND it's newer than the last time I opened this order = genuinely unread
+function orderNeedsReply(o, msgs) {
+  const lastMsg = msgs.length ? msgs[msgs.length-1] : null;
+  const myLastRead = o[reviewRole + '_last_read_at'];
+  return !!(lastMsg && lastMsg.author_role !== reviewRole &&
+    (!myLastRead || new Date(lastMsg.created_at) > new Date(myLastRead)));
+}
+// An order waiting on a reply shouldn't be buried wherever its date happens to place it —
+// bring it to the top of the list it's in (stable sort, so everything else keeps its order).
+function sortUnreadFirst(orders, byOrder) {
+  return [...orders].sort((a, b) => orderNeedsReply(b, byOrder(b.id).msgs) - orderNeedsReply(a, byOrder(a.id).msgs));
+}
+
 // Blocked (not-shippable) orders mixed in with orders still normally moving through the
 // process makes it hard to tell "this is new and needs a look" from "I already blocked this
 // and am waiting on sales" — so the queue is always shown as two separate groups.
 function renderGroupedQueue(orders, byOrder, blockedTitle) {
-  const active = orders.filter(o => o.status !== 'blocked');
-  const blocked = orders.filter(o => o.status === 'blocked');
+  const active = sortUnreadFirst(orders.filter(o => o.status !== 'blocked'), byOrder);
+  const blocked = sortUnreadFirst(orders.filter(o => o.status === 'blocked'), byOrder);
   let html = '';
   if (active.length) html += active.map(o => renderOrderItem(o, byOrder(o.id))).join('');
   if (blocked.length) {
@@ -524,6 +537,7 @@ function renderAllList() {
   const list = document.getElementById('allList');
   if (!data.length) { list.innerHTML = '<div class="empty"><div class="empty-icon">📭</div><p>No matching orders.</p></div>'; return; }
   const byOrder = byOrderFactory(items, msgs, files);
+  data = sortUnreadFirst(data, byOrder);
   list.innerHTML = data.map(o => renderOrderItem(o, byOrder(o.id))).join('');
 }
 
@@ -546,11 +560,7 @@ function renderOrderItem(o, { items, msgs, files }) {
     (o.status === 'invoicing' || (o.status === 'blocked' && o.reviewed_role === 'invoicing'));
   const canShip = reviewRole === 'invoicing' &&
     (o.status === 'invoicing' || (o.status === 'blocked' && o.reviewed_role === 'invoicing'));
-  // The last message wasn't left by me (the department currently logged in) AND it's newer than the last time I opened this order = genuinely unread
-  const lastMsg = msgs.length ? msgs[msgs.length-1] : null;
-  const myLastRead = o[reviewRole + '_last_read_at'];
-  const needsReply = lastMsg && lastMsg.author_role !== reviewRole &&
-    (!myLastRead || new Date(lastMsg.created_at) > new Date(myLastRead));
+  const needsReply = orderNeedsReply(o, msgs);
   return `
     <div class="order-item" onclick="toggleOrderBody(this, ${o.id})">
       <div class="order-item-top">
