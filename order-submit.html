@@ -138,7 +138,6 @@ textarea{resize:vertical;min-height:70px;}
 .bulk-table input.bulk-outlet{min-width:160px;}
 .bulk-table input.bulk-po{min-width:100px;}
 .bulk-table input.bulk-qty{width:70px;text-align:right;}
-.bulk-ctn-hint{font-size:10px;color:var(--t3);text-align:right;margin-top:2px;min-height:12px;}
 .bulk-price-row th{background:var(--s1);position:sticky;top:30px;padding-top:2px;padding-bottom:6px;}
 .bulk-table input.bulk-price{width:70px;text-align:right;font-weight:600;}
 .bulk-rm-btn{width:26px;height:26px;border:none;background:var(--red-bg);color:var(--red);border-radius:6px;cursor:pointer;font-size:14px;}
@@ -349,6 +348,7 @@ textarea{resize:vertical;min-height:70px;}
       <div class="card-title">Quantity per Outlet</div>
       <div id="bulkTableWrap" style="overflow-x:auto;"></div>
       <button class="add-row-btn" onclick="addBulkRow()">＋ Add Outlet Row</button>
+      <div id="bulkCtnSummary" style="font-size:13px;color:var(--t2);margin-top:8px;"></div>
       <div class="order-total" id="bulkTotalDisplay"></div>
     </div>
 
@@ -766,17 +766,8 @@ function bulkUnitsPerCarton(sku) {
   const s = skuList.find(x => x.sku_name === sku);
   return s && s.units_per_carton ? s.units_per_carton : null;
 }
-function bulkCtnHintText(sku, qty) {
-  const upc = bulkUnitsPerCarton(sku);
-  if (!upc || !qty) return '';
-  const ctn = qty / upc;
-  return `= ${ctn % 1 === 0 ? ctn : ctn.toFixed(2)} CTN`;
-}
 function bulkQtyInput(idx, sku, value) {
-  const qty = parseFloat(value) || 0;
-  bulkRows[idx].qty[sku] = qty;
-  const hint = document.getElementById(`bulkCtnHint-${idx}-${sku}`);
-  if (hint) hint.textContent = bulkCtnHintText(sku, qty);
+  bulkRows[idx].qty[sku] = parseFloat(value) || 0;
   recalcBulkTotal();
 }
 function bulkPriceInput(sku, value) {
@@ -790,14 +781,27 @@ function onBulkShipModeChange() {
 }
 function recalcBulkTotal() {
   const el = document.getElementById('bulkTotalDisplay');
-  if (!el) return;
-  let total = 0, hasPrice = false;
-  bulkRows.forEach(r => bulkSkus.forEach(s => {
-    const qty = r.qty[s] || 0;
-    const price = bulkPrices[s];
-    if (qty > 0 && price != null) { hasPrice = true; total += qty * price; }
-  }));
-  el.textContent = hasPrice ? ('Order Total (est.): RM ' + total.toFixed(2)) : '';
+  if (el) {
+    let total = 0, hasPrice = false;
+    bulkRows.forEach(r => bulkSkus.forEach(s => {
+      const qty = r.qty[s] || 0;
+      const price = bulkPrices[s];
+      if (qty > 0 && price != null) { hasPrice = true; total += qty * price; }
+    }));
+    el.textContent = hasPrice ? ('Order Total (est.): RM ' + total.toFixed(2)) : '';
+  }
+
+  const ctnEl = document.getElementById('bulkCtnSummary');
+  if (ctnEl) {
+    const parts = bulkSkus.map(s => {
+      const upc = bulkUnitsPerCarton(s);
+      const qty = bulkRows.reduce((sum, r) => sum + (r.qty[s] || 0), 0);
+      if (!upc || !qty) return null;
+      const ctn = qty / upc;
+      return `${s}: ${ctn % 1 === 0 ? ctn : ctn.toFixed(2)} CTN`;
+    }).filter(Boolean);
+    ctnEl.textContent = parts.length ? parts.join(' · ') : '';
+  }
 }
 
 function renderBulkTable() {
@@ -821,7 +825,7 @@ function renderBulkTable() {
         <tr>
           <td>${r.file ? `<span title="Attached: ${escH(r.file.name)}">📎</span> ` : ''}<input type="text" class="bulk-outlet" value="${escH(r.outlet)}" placeholder="Outlet name" oninput="bulkCellInput(${idx},'outlet',this.value)"></td>
           <td><input type="text" class="bulk-po" value="${escH(r.po_number)}" placeholder="PO#" oninput="bulkCellInput(${idx},'po_number',this.value)"></td>
-          ${bulkSkus.map(s=>`<td><input type="number" class="bulk-qty" min="0" value="${r.qty[s]||''}" oninput="bulkQtyInput(${idx},'${escH(s)}',this.value)"><div class="bulk-ctn-hint" id="bulkCtnHint-${idx}-${escH(s)}">${bulkCtnHintText(s, r.qty[s]||0)}</div></td>`).join('')}
+          ${bulkSkus.map(s=>`<td><input type="number" class="bulk-qty" min="0" value="${r.qty[s]||''}" oninput="bulkQtyInput(${idx},'${escH(s)}',this.value)"></td>`).join('')}
           <td><button class="bulk-rm-btn" onclick="removeBulkRow(${idx})">×</button></td>
         </tr>`).join('')}
       </tbody>
