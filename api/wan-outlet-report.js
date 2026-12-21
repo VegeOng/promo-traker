@@ -7,6 +7,7 @@ const SUPABASE_URL = 'https://wjhgezvrxlhpexocfsea.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndqaGdlenZyeGxocGV4b2Nmc2VhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg1MDU4NzgsImV4cCI6MjA5NDA4MTg3OH0.jENcrgEDYDlSRUCqve-T6rxYRJfz-dnZQHnXpPLJ_RE';
 const TELEGRAM_TOKEN = process.env.SHUNSHUN_TELEGRAM_BOT_TOKEN;
 const TELEGRAM_CHAT_ID = process.env.SHUNSHUN_TELEGRAM_CHAT_ID;
+const { saveReport, vegeTelegramOff } = require('../lib/report-archive');
 const AGENT_NAME = 'WAN';
 
 module.exports = async function handler(req, res) {
@@ -19,10 +20,12 @@ module.exports = async function handler(req, res) {
   try {
     const data = await fetchData();
     const report = buildReport(data);
+    await saveReport({ director: '顺顺', reportType: 'daily', source: 'wan-outlet-report', content: report });
     await sendToTelegram(report);
     return res.status(200).json({ message: `${AGENT_NAME} 巡店日报（顺顺）已发送 ✅` });
   } catch (error) {
     console.error('WAN outlet report error:', error);
+    await saveReport({ director: '顺顺', reportType: 'error', source: 'wan-outlet-report', content: `WAN 巡店日报生成失败：${error.message}` });
     await sendToTelegram(`vege，顺顺这边 WAN 巡店日报生成失败：${error.message}`).catch(() => {});
     return res.status(500).json({ error: error.message });
   }
@@ -131,7 +134,7 @@ async function sendToTelegram(text) {
     chunks.push(remaining.slice(0, 4000));
     remaining = remaining.slice(4000);
   }
-  if (!TELEGRAM_CHAT_ID) return;
+  if (!TELEGRAM_CHAT_ID || vegeTelegramOff()) return; // 这个报告只发给 vege 一人
   for (const chunk of chunks) {
     const tgRes = await fetch(`https://api.telegram.org/bot${TELEGRAM_TOKEN}/sendMessage`, {
       method: 'POST',

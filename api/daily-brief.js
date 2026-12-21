@@ -8,6 +8,7 @@ const TELEGRAM_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 const TELEGRAM_CHAT_ID = process.env.TELEGRAM_CHAT_ID;
 const TELEGRAM_CHAT_ID_2 = process.env.TELEGRAM_CHAT_ID_2;
 const ANTHROPIC_KEY = process.env.ANTHROPIC_API_KEY;
+const { saveReport, vegeTelegramOff } = require('../lib/report-archive');
 
 // Keep these two in sync with my-sales-dashboard.html — same mappings, used to flag
 // "sold out more than shipped" on distributors' sell-out reports (sellout_reports / sellout_report_lines).
@@ -48,11 +49,13 @@ module.exports = async function handler(req, res) {
     const brief = await generateBrief(data);
 
     // 3. 发送到 Telegram
+    await saveReport({ director: '萱萱', reportType: 'daily', source: 'daily-brief', content: brief });
     await sendToTelegram(brief);
 
     return res.status(200).json({ message: '简报已发送 ✅' });
   } catch (error) {
     console.error('Daily brief error:', error);
+    await saveReport({ director: '萱萱', reportType: 'error', source: 'daily-brief', content: `今日简报生成失败：${error.message}` });
     await sendToTelegram(`⚠️ 今日简报生成失败：${error.message}`).catch(() => {});
     return res.status(500).json({ error: error.message });
   }
@@ -299,7 +302,7 @@ async function sendToTelegram(text) {
     remaining = remaining.slice(4000);
   }
 
-  const recipients = [TELEGRAM_CHAT_ID, TELEGRAM_CHAT_ID_2].filter(Boolean);
+  const recipients = [vegeTelegramOff() ? null : TELEGRAM_CHAT_ID, TELEGRAM_CHAT_ID_2].filter(Boolean);
   for (const chunk of chunks) {
     for (const chatId of recipients) {
       const tgRes = await fetch(`https://api.telegram.org/bot${TELEGRAM_TOKEN}/sendMessage`, {

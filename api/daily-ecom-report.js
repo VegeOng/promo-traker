@@ -7,6 +7,7 @@ const TELEGRAM_TOKEN = process.env.DIANDIAN_TELEGRAM_BOT_TOKEN;
 const TELEGRAM_CHAT_ID = process.env.DIANDIAN_TELEGRAM_CHAT_ID;
 const TELEGRAM_CHAT_ID_2 = process.env.TELEGRAM_CHAT_ID_2;
 const ANTHROPIC_KEY = process.env.ANTHROPIC_API_KEY;
+const { saveReport, vegeTelegramOff } = require('../lib/report-archive');
 
 const SHEET_MONTH_NAMES = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 function sheetNameOf(date) {
@@ -24,10 +25,12 @@ module.exports = async function handler(req, res) {
   try {
     const { yesterday, mtd } = await fetchData();
     const brief = await generateBrief(yesterday, mtd);
+    await saveReport({ director: '电电', reportType: 'daily', source: 'daily-ecom-report', content: brief });
     await sendToTelegram(brief);
     return res.status(200).json({ message: '电电日报已发送 ✅' });
   } catch (error) {
     console.error('Daily ecom report error:', error);
+    await saveReport({ director: '电电', reportType: 'error', source: 'daily-ecom-report', content: `电电日报生成失败：${error.message}` });
     await sendToTelegram(`⚠️ 电电日报生成失败：${error.message}`).catch(() => {});
     return res.status(500).json({ error: error.message });
   }
@@ -170,7 +173,7 @@ async function sendToTelegram(text) {
     remaining = remaining.slice(4000);
   }
   const recipients = [
-    { chatId: TELEGRAM_CHAT_ID, name: 'vege' },
+    { chatId: vegeTelegramOff() ? null : TELEGRAM_CHAT_ID, name: 'vege' },
     { chatId: TELEGRAM_CHAT_ID_2, name: 'steve' },
   ].filter(r => r.chatId);
 

@@ -7,6 +7,7 @@
 const CHINA_SHEETS_API = 'https://script.google.com/macros/s/AKfycbzxnGZQSq13c36n0NeVuGPUbxW_duPizD34lvLnxTx2rKDlxziuLtZe82dV4vifyyG5tw/exec';
 const TELEGRAM_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 const TELEGRAM_CHAT_ID = process.env.TELEGRAM_CHAT_ID;
+const { saveReport, vegeTelegramOff } = require('../lib/report-archive');
 const PRODUCTS = ['香椿干盘面', '青柠干盘面', '冬阴功汤', '香椿杯面', '青柠杯面'];
 
 module.exports = async function handler(req, res) {
@@ -39,6 +40,7 @@ module.exports = async function handler(req, res) {
     return res.status(200).json({ message: '龙龙报告已发送 ✅' });
   } catch (err) {
     console.error('China report error:', err);
+    await saveReport({ director: '龙龙', reportType: 'error', source: 'china-report', content: `龙龙报告生成失败：${err.message}` });
     await sendTelegram(`⚠️ 龙龙周报生成失败：${err.message}`).catch(() => {});
     return res.status(500).json({ error: err.message });
   }
@@ -122,6 +124,7 @@ async function sendWeeklyReport(rows, myt) {
   const wxSection = await buildWechatSection(weekStart, weekEnd);
 
   const msg = `🇨🇳 *中国市场周报*\n📅 ${wStart} ~ ${wEnd}\n\n${freshnessWarn}📊 *本周业绩*：¥${fmt(cur.rev)}\n环比上周 ${pctStr(cur.rev, prev.rev)}（上周 ¥${fmt(prev.rev)}）\n\n📈 *渠道分布*\n- 电商平台（抖店+微信小店）：¥${fmt(chanEcom)}（${totalPct}%）\n- 博主/经销/线下：¥${fmt(chanOther)}（${100 - parseInt(totalPct)}%）\n\n📦 *产品销量*\n${prodLines}\n\n🏆 *TOP 贡献*\n${topLines}\n${wxSection}\n—— 龙龙 🇨🇳 中国运营总监`;
+  await saveReport({ director: '龙龙', reportType: 'weekly', source: 'china-report', content: msg });
   await sendTelegram(msg);
 }
 
@@ -209,11 +212,13 @@ async function sendMonthlyReport(rows, curYear, curMonth) {
   const prodLines = PRODUCTS.map(p => `- ${p}：${cur.prod[p]} 份`).join('\n');
 
   const msg = `🗓️ *${lastYear}年${lastMonth}月月报*\n\n📊 *月度总业绩*：¥${fmt(cur.rev)}\n环比上月 ${pctStr(cur.rev, prev.rev)}（上月 ¥${fmt(prev.rev)}）\n\n📈 *渠道贡献*\n- 电商平台：¥${fmt(chanEcom)}（${ecomPct}%）\n- 博主/经销/线下：¥${fmt(chanOther)}（${100 - parseInt(ecomPct)}%）\n\n📦 *月度产品销量*\n${prodLines}\n\n🏆 *TOP 达人/渠道*\n${topLines}\n\n💡 *龙龙下月建议*：\n请根据以上数据制定${curMonth}月策略（素食/清真定位，中国市场独立分析）\n\n—— 龙龙 🇨🇳 中国运营总监`;
+  await saveReport({ director: '龙龙', reportType: 'monthly', source: 'china-report', content: msg });
   await sendTelegram(msg);
 }
 
 // ── 发送 Telegram ──
 async function sendTelegram(text) {
+  if (vegeTelegramOff()) return; // 这个报告只发给 vege 一人
   const chunks = [];
   let s = text;
   while (s.length > 0) { chunks.push(s.slice(0, 4000)); s = s.slice(4000); }
