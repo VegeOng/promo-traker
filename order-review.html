@@ -329,7 +329,10 @@ textarea{resize:vertical;min-height:70px;}
         <div class="card-title">Current Announcement</div>
         <textarea id="announceAdminText" rows="4" placeholder="e.g. 本周五起 AEON 订单截单时间提前到下午3点…"></textarea>
         <div id="announceAdminMeta" style="font-size:12px;color:var(--t3);margin:8px 0;"></div>
-        <button class="btn-primary" onclick="postAnnouncement()">📢 Post Announcement</button>
+        <div class="action-row">
+          <button class="btn-primary" style="flex:1;" onclick="postAnnouncement()">📢 Post Announcement</button>
+          <button class="btn-outline" style="flex:1;color:var(--red);border-color:var(--red-border);" onclick="clearAnnouncement()">🗑️ Clear Announcement</button>
+        </div>
       </div>
     </div>
 
@@ -1029,6 +1032,11 @@ async function postAnnouncement() {
     showAlert('announceAdminSuccess', message ? '📢 Announcement posted.' : '✅ Announcement cleared.');
     loadAnnouncementAdmin();
   } catch(e) { showAlert('announceAdminError', 'Failed to post: ' + e.message); }
+}
+async function clearAnnouncement() {
+  if (!confirm('Clear the current announcement? Sales reps will stop seeing it.')) return;
+  document.getElementById('announceAdminText').value = '';
+  await postAnnouncement();
 }
 
 // Once an order ships, the attachments (PO screenshots/PDFs) no longer need to take up storage space, so they're auto-cleared
