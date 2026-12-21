@@ -179,6 +179,12 @@ textarea{resize:vertical;min-height:70px;}
 .mv-top-back{color:rgba(255,255,255,.8);text-decoration:none;font-size:13px;font-weight:600}
 .mv-top-back:hover{color:#fff}
 .mv-top-sub{display:flex;justify-content:space-between;align-items:center;padding:5px 24px;background:#15532d;color:rgba(255,255,255,.6);font-size:11px}
+.announce-banner{display:none;background:var(--amber-bg);border-bottom:2px solid var(--amber-border);padding:14px 24px;}
+.announce-banner.show{display:block;}
+.announce-banner-inner{display:flex;align-items:flex-start;gap:12px;}
+.announce-icon{font-size:22px;line-height:1;}
+.announce-text{flex:1;font-size:14px;font-weight:700;color:var(--t1);white-space:pre-wrap;}
+.announce-meta{font-size:11px;color:var(--t3);margin-top:4px;font-weight:600;}
 </style>
 </head>
 <body>
@@ -201,6 +207,17 @@ textarea{resize:vertical;min-height:70px;}
   </div>
 </div>
 <script>document.querySelectorAll('.mv-top-date').forEach(e=>e.textContent=new Date().toLocaleDateString('en-MY',{weekday:'short',year:'numeric',month:'short',day:'numeric'}));</script>
+
+<!-- ANNOUNCEMENT BANNER -->
+<div class="announce-banner" id="announceBanner">
+  <div class="announce-banner-inner">
+    <div class="announce-icon">📢</div>
+    <div>
+      <div class="announce-text" id="announceText"></div>
+      <div class="announce-meta" id="announceMeta"></div>
+    </div>
+  </div>
+</div>
 
 <!-- TAB BAR -->
 <div class="tab-bar">
@@ -447,10 +464,27 @@ window.addEventListener('load', async () => {
   document.getElementById('nameDisplay').textContent = loggedInName || '(Not logged in — please log in from the Hub first)';
   document.getElementById('f_po_date').value = new Date().toISOString().slice(0,10);
   document.getElementById('bulk_po_date').value = new Date().toISOString().slice(0,10);
-  await Promise.all([loadSkus(), loadCompanies()]);
+  await Promise.all([loadSkus(), loadCompanies(), loadAnnouncement()]);
   addItemRow();
   if (loggedInName) loadMyOrders();
 });
+
+async function loadAnnouncement() {
+  try {
+    const res = await fetch(SUPABASE_URL + '/rest/v1/announcement?id=eq.1&select=message,updated_by,updated_role,updated_at', { headers: H });
+    const data = await res.json();
+    const row = data && data[0];
+    const banner = document.getElementById('announceBanner');
+    if (row && row.message && row.message.trim()) {
+      document.getElementById('announceText').textContent = row.message;
+      document.getElementById('announceMeta').textContent =
+        `${roleLabel(row.updated_role)} · ${row.updated_by||''} · ${row.updated_at?new Date(row.updated_at).toLocaleString('en-MY',{month:'short',day:'2-digit',hour:'2-digit',minute:'2-digit'}):''}`;
+      banner.classList.add('show');
+    } else {
+      banner.classList.remove('show');
+    }
+  } catch(e) {}
+}
 
 function switchTab(name, el) {
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
