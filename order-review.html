@@ -71,6 +71,11 @@ textarea{resize:vertical;min-height:70px;}
 .alert.show{display:block;}
 .alert-success{background:var(--green-bg);border:1px solid var(--green-border);color:var(--green);}
 .alert-error{background:var(--red-bg);border:1px solid var(--red-border);color:var(--red);}
+.ship-whatsapp-prompt{display:none;background:var(--green-bg);border:1px solid var(--green-border);border-radius:10px;padding:14px 16px;margin-bottom:16px;}
+.ship-whatsapp-prompt.show{display:block;}
+.ship-whatsapp-prompt p{margin:0 0 10px;font-size:13px;font-weight:600;color:var(--t1);}
+.ship-whatsapp-prompt .action-row{margin-top:0;}
+.ship-whatsapp-link{display:inline-block;padding:9px 16px;background:#25D366;color:#fff;border:none;border-radius:10px;font-size:13px;font-weight:700;text-decoration:none;font-family:var(--font);}
 
 .badge{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:700;font-family:var(--mono);white-space:nowrap;}
 .badge-submitted{background:var(--s2);color:var(--t2);border:1px solid var(--b2);}
@@ -282,6 +287,7 @@ textarea{resize:vertical;min-height:70px;}
       <div class="page-title"><h2>📝 Invoicing / Pending Shipment</h2><p>Orders forwarded here once Production confirms stock — Invoicing enters the Invoice number/date before confirming shipment.</p></div>
       <div class="alert alert-success" id="shipSuccess"></div>
       <div class="alert alert-error" id="shipError"></div>
+      <div class="ship-whatsapp-prompt" id="shipWhatsAppPrompt"></div>
       <input type="text" id="shipSearch" placeholder="Search customer company…" oninput="renderShipList()" style="margin-bottom:12px;">
       <div id="shipList"><div class="loading">Loading…</div></div>
     </div>
@@ -1079,6 +1085,9 @@ async function confirmShip(orderId) {
       if (btn) { btn.disabled = false; btn.textContent = '🚚 Confirm Shipped'; }
       return;
     }
+    // Needed for the WhatsApp prompt below — grab it before refreshActiveTab() reloads
+    // shipCache and this order drops out of it (it's no longer pending shipment).
+    const orderInfo = shipCache.orders?.find(o => o.id === orderId);
     await assertOk(await fetch(SUPABASE_URL + '/rest/v1/orders?id=eq.' + orderId, {
       method: 'PATCH', headers: H,
       body: JSON.stringify({
@@ -1093,11 +1102,42 @@ async function confirmShip(orderId) {
       body: JSON.stringify({ order_id: orderId, author_name: reviewName, author_role: reviewRole, body: `🚚 Shipped (Invoice ${invNo}${shippingMethod?' · Shipping method: '+shippingMethod:''})` })
     }));
     showAlert('shipSuccess', `🚚 Order ORD-${String(orderId).padStart(5,'0')} confirmed shipped.`);
+    if (orderInfo) await showWhatsAppPrompt(orderId, orderInfo.sales_person, orderInfo.company);
     refreshActiveTab();
   } catch(e) {
     showAlert('shipError', 'Action failed: ' + e.message);
     if (btn) { btn.disabled = false; btn.textContent = '🚚 Confirm Shipped'; }
   }
+}
+
+// After shipping, Invoicing can notify the sales rep directly via WhatsApp — we only open a
+// pre-filled wa.me link for them to send, since there's no WhatsApp Business API wired up here.
+async function showWhatsAppPrompt(orderId, salesPerson, company) {
+  const box = document.getElementById('shipWhatsAppPrompt');
+  if (!box) return;
+  const ref = 'ORD-' + String(orderId).padStart(5,'0');
+  try {
+    const res = await fetch(SUPABASE_URL + '/rest/v1/members?name=eq.' + encodeURIComponent(salesPerson) + '&select=phone', { headers: H });
+    const data = await res.json();
+    const phone = data && data[0] && data[0].phone;
+    if (phone) {
+      const digits = formatPhoneForWhatsApp(phone);
+      const msg = `您好 ${salesPerson}，您的订单 ${ref}（客户：${company}）已经准备送出了！`;
+      const url = `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`;
+      box.innerHTML = `<p>${escH(ref)} shipped — notify ${escH(salesPerson)}?</p>
+        <a class="ship-whatsapp-link" href="${escH(url)}" target="_blank" rel="noopener">📱 Open WhatsApp to Notify ${escH(salesPerson)}</a>
+        <button class="btn-cancel" style="margin-left:8px;" onclick="document.getElementById('shipWhatsAppPrompt').classList.remove('show')">Dismiss</button>`;
+    } else {
+      box.innerHTML = `<p>⚠️ No phone number on file for ${escH(salesPerson)} — can't send WhatsApp. Ask HQ to add one in report-hq.html → Members.</p>
+        <button class="btn-cancel" onclick="document.getElementById('shipWhatsAppPrompt').classList.remove('show')">Dismiss</button>`;
+    }
+    box.classList.add('show');
+  } catch(e) {}
+}
+function formatPhoneForWhatsApp(phone) {
+  let digits = String(phone).replace(/\D/g, '');
+  if (digits.startsWith('0')) digits = '60' + digits.slice(1);
+  return digits;
 }
 
 function refreshActiveTab() {
