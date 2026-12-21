@@ -222,21 +222,21 @@ textarea{resize:vertical;min-height:70px;}
   <div class="login-grid">
     <div class="login-card">
       <h3>💰 Finance</h3>
-      <p>First stage: check the amount/credit limit, then forward to Production once cleared.</p>
+      <p>No longer reviews individual orders — manages which customers are blocked from submitting new orders.</p>
       <div class="field"><label>Your Name</label><input type="text" id="financeName" placeholder="e.g. Lynn"></div>
       <div class="field"><label>Your Password</label><input type="password" id="financePw" onkeydown="if(event.key==='Enter')doLogin('finance')"></div>
       <button class="btn-primary" onclick="doLogin('finance')">Log in as Finance</button>
     </div>
     <div class="login-card">
       <h3>🏭 Production</h3>
-      <p>Second stage: after Finance clears it, check if stock/capacity is sufficient, then forward to Invoicing.</p>
+      <p>First stage: check if stock/capacity is sufficient, then forward to Invoicing.</p>
       <div class="field"><label>Your Name</label><input type="text" id="productionName" placeholder="e.g. Steve"></div>
       <div class="field"><label>Your Password</label><input type="password" id="productionPw" onkeydown="if(event.key==='Enter')doLogin('production')"></div>
       <button class="btn-primary" onclick="doLogin('production')">Log in as Production</button>
     </div>
     <div class="login-card">
       <h3>📝 Invoicing</h3>
-      <p>Third stage: enter the Invoice number/date and confirm shipment.</p>
+      <p>Second stage: enter the Invoice number/date and confirm shipment.</p>
       <div class="field"><label>Your Name</label><input type="text" id="invoicingName" placeholder="e.g. May"></div>
       <div class="field"><label>Your Password</label><input type="password" id="invoicingPw" onkeydown="if(event.key==='Enter')doLogin('invoicing')"></div>
       <button class="btn-primary" onclick="doLogin('invoicing')">Log in as Invoicing</button>
@@ -256,7 +256,7 @@ textarea{resize:vertical;min-height:70px;}
   <div class="main">
 
     <div class="panel active" id="panel-queue">
-      <div class="page-title"><h2>📥 Pending Review</h2><p>Orders that are Submitted / Finance Review / Production Review / Blocked. Finance approval forwards to Production, Production approval forwards to Invoicing; a blocked order can also be unblocked here directly once the issue is resolved.</p></div>
+      <div class="page-title"><h2>📥 Pending Review</h2><p>Orders that are Submitted / Production Review / Blocked. A new order goes straight to Production — Production approval forwards it to Invoicing; a blocked order can also be unblocked here directly once the issue is resolved.</p></div>
       <div class="alert alert-success" id="queueSuccess"></div>
       <div class="alert alert-error" id="queueError"></div>
       <div id="queueList"><div class="loading">Loading…</div></div>
@@ -571,7 +571,6 @@ function renderAllList() {
 // ══════════════════════════════════════════
 function renderOrderItem(o, { items, msgs, files }) {
   const ref = 'ORD-' + String(o.id).padStart(5,'0');
-  // Two-stage review: Finance clears it first, and only then does it reach Production;
   // Finance no longer reviews/forwards individual orders — a submitted order goes straight to
   // Production. Finance only still acts on an order it already blocked in the past (resolving it
   // sends it on to Production, same as before).
