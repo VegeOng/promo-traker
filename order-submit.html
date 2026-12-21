@@ -243,8 +243,9 @@ textarea{resize:vertical;min-height:70px;}
       <div class="row2">
         <div class="field">
           <label>Customer Company <span class="req">*</span></label>
-          <input type="text" id="f_company" list="companyList" placeholder="e.g. AEON CO.">
+          <input type="text" id="f_company" list="companyList" placeholder="e.g. AEON CO." oninput="checkCompanyBlocked('f_company','f_companyBlockWarning','submitBtn')">
           <datalist id="companyList"></datalist>
+          <div id="f_companyBlockWarning" style="display:none;color:var(--red);font-size:12px;font-weight:600;margin-top:4px;"></div>
         </div>
         <div class="field">
           <label>Outlet / Warehouse</label>
@@ -322,7 +323,8 @@ textarea{resize:vertical;min-height:70px;}
       </div>
       <div class="field">
         <label>Customer Company <span class="req">*</span></label>
-        <input type="text" id="bulk_company" list="companyList" placeholder="e.g. AEON CO.">
+        <input type="text" id="bulk_company" list="companyList" placeholder="e.g. AEON CO." oninput="checkCompanyBlocked('bulk_company','bulk_companyBlockWarning','bulkSubmitBtn')">
+        <div id="bulk_companyBlockWarning" style="display:none;color:var(--red);font-size:12px;font-weight:600;margin-top:4px;"></div>
       </div>
     </div>
 
@@ -422,6 +424,7 @@ const loggedInName = (lsGet('userName') || '').trim();
 
 let skuList = [];       // [{sku_name, sell_price}]
 let companyList = [];   // [name]
+let customerBlockInfo = {}; // { NAME_UPPER: { blocked, reason } }
 let editingOrderId = null;
 let pendingFiles = [];  // File objects queued for upload on submit
 let myOrdersCache = []; // last loaded orders for this sales person
@@ -467,15 +470,37 @@ async function loadSkus() {
 
 async function loadCompanies() {
   try {
-    const res = await fetch(SUPABASE_URL + '/rest/v1/customers?order=name.asc&select=name,salesperson', { headers: H });
+    const res = await fetch(SUPABASE_URL + '/rest/v1/customers?order=name.asc&select=name,salesperson,blocked,blocked_reason', { headers: H });
     const data = await res.json();
     if (Array.isArray(data)) {
       // Only show customers assigned to me + unassigned ones, so I don't see other reps' customers
       const mine = data.filter(d => !d.salesperson || d.salesperson.toUpperCase() === loggedInName.toUpperCase());
       companyList = mine.map(d => d.name);
+      // Covers every customer, not just "mine" — the company field is free text, so a blocked
+      // customer must be caught even if typed in directly rather than picked from the datalist.
+      customerBlockInfo = {};
+      data.forEach(d => { customerBlockInfo[d.name.trim().toUpperCase()] = { blocked: !!d.blocked, reason: d.blocked_reason }; });
     }
     document.getElementById('companyList').innerHTML = companyList.map(c => `<option value="${escH(c)}">`).join('');
   } catch(e) { companyList = []; }
+}
+
+function isCompanyBlocked(name) {
+  return customerBlockInfo[(name||'').trim().toUpperCase()]?.blocked || false;
+}
+function checkCompanyBlocked(inputId, warningId, btnId) {
+  const name = document.getElementById(inputId).value;
+  const info = customerBlockInfo[name.trim().toUpperCase()];
+  const warnEl = document.getElementById(warningId);
+  const btn = document.getElementById(btnId);
+  if (info && info.blocked) {
+    warnEl.textContent = `🚫 This customer is blocked by Finance${info.reason ? ' (' + info.reason + ')' : ''} — contact Finance before submitting.`;
+    warnEl.style.display = 'block';
+    if (btn) btn.disabled = true;
+  } else {
+    warnEl.style.display = 'none';
+    if (btn) btn.disabled = false;
+  }
 }
 
 function skuOptions(selected) {
@@ -631,6 +656,7 @@ async function parsePOSingle(file) {
 
 function applyParsedSingle(data) {
   if (data.company && !document.getElementById('f_company').value.trim()) document.getElementById('f_company').value = data.company;
+  checkCompanyBlocked('f_company','f_companyBlockWarning','submitBtn');
   if (data.outlet && !document.getElementById('f_outlet').value.trim()) document.getElementById('f_outlet').value = data.outlet;
   if (data.po_number && !document.getElementById('f_po_number').value.trim()) document.getElementById('f_po_number').value = data.po_number;
   if (data.po_date) document.getElementById('f_po_date').value = data.po_date;
@@ -671,6 +697,7 @@ async function parsePOBulk(file) {
 
 function applyParsedBulk(data) {
   if (data.company && !document.getElementById('bulk_company').value.trim()) document.getElementById('bulk_company').value = data.company;
+  checkCompanyBlocked('bulk_company','bulk_companyBlockWarning','bulkSubmitBtn');
   if (data.po_date) document.getElementById('bulk_po_date').value = data.po_date;
   if (!Array.isArray(data.rows) || !data.rows.length) return;
 
@@ -897,6 +924,7 @@ async function parseOneZipEntryIntoRow(file) {
   if (!res.ok) throw new Error(data.error || 'AI parsing failed');
 
   if (data.company && !document.getElementById('bulk_company').value.trim()) document.getElementById('bulk_company').value = data.company;
+  checkCompanyBlocked('bulk_company','bulk_companyBlockWarning','bulkSubmitBtn');
   if (data.po_date && !document.getElementById('bulk_po_date').value) document.getElementById('bulk_po_date').value = data.po_date;
 
   const qty = {};
@@ -922,6 +950,7 @@ async function submitBulkOrders() {
   const type = document.getElementById('bulk_type').value;
   const poDate = document.getElementById('bulk_po_date').value || null;
   if (!company) { showAlert('bulkError', 'Please fill in the customer company.'); return; }
+  if (isCompanyBlocked(company)) { showAlert('bulkError', '🚫 This customer is blocked by Finance — cannot submit a new order.'); return; }
   if (!bulkSkus.length) { showAlert('bulkError', 'Please add at least one SKU.'); return; }
 
   const validRows = bulkRows.filter(r => r.outlet.trim() && bulkSkus.some(s => (r.qty[s]||0) > 0));
@@ -1039,6 +1068,7 @@ async function submitOrder() {
   if (!company) { companyEl.classList.add('err'); hasErr = true; }
   if (!items.length) { showAlert('submitError', 'Please fill in at least one SKU + quantity.'); return; }
   if (hasErr) { showAlert('submitError', 'Please fill in the customer company.'); return; }
+  if (isCompanyBlocked(company)) { showAlert('submitError', '🚫 This customer is blocked by Finance — cannot submit a new order.'); return; }
 
   const btn = document.getElementById('submitBtn');
   btn.disabled = true; btn.textContent = editingOrderId ? 'Resubmitting…' : 'Submitting…';
@@ -1255,6 +1285,7 @@ function startEdit(orderId) {
   document.getElementById('editingRef').textContent = 'ORD-' + String(orderId).padStart(5,'0');
   document.getElementById('editBanner').style.display = 'block';
   document.getElementById('f_company').value = o.company || '';
+  checkCompanyBlocked('f_company','f_companyBlockWarning','submitBtn');
   document.getElementById('f_outlet').value = o.outlet || '';
   document.getElementById('f_type').value = o.type || 'MT';
   document.getElementById('f_po_number').value = o.po_number || '';

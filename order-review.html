@@ -180,6 +180,19 @@ textarea{resize:vertical;min-height:70px;}
   </div>
 </div>
 
+<!-- BLOCK CUSTOMER MODAL -->
+<div class="modal-overlay" id="customerBlockModal">
+  <div class="modal">
+    <h3>🚫 Block Customer</h3>
+    <p>Sales reps won't be able to submit any new orders for this customer until it's unblocked.</p>
+    <textarea id="customerBlockReason" placeholder="e.g. Outstanding payment overdue / credit limit reached…"></textarea>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeCustomerBlockModal()">Cancel</button>
+      <button class="btn-reject" onclick="confirmCustomerBlock()">Confirm Block</button>
+    </div>
+  </div>
+</div>
+
 <!-- HEADER -->
 <div class="mv-top">
   <div class="mv-top-main">
@@ -237,6 +250,7 @@ textarea{resize:vertical;min-height:70px;}
     <button class="tab-btn active" onclick="switchTab('queue',this)">📥 Pending Review</button>
     <button class="tab-btn" onclick="switchTab('ship',this)">📝 Invoicing / Pending Shipment</button>
     <button class="tab-btn" onclick="switchTab('all',this)">📜 All Orders</button>
+    <button class="tab-btn" id="tabBtnBlocklist" style="display:none;" onclick="switchTab('blocklist',this)">🚫 Blocked Customers</button>
   </div>
 
   <div class="main">
@@ -272,6 +286,14 @@ textarea{resize:vertical;min-height:70px;}
         <input type="text" id="filterSearch" placeholder="Search company/sales rep/PO number…" oninput="renderAllList()">
       </div>
       <div id="allList"><div class="loading">Loading…</div></div>
+    </div>
+
+    <div class="panel" id="panel-blocklist">
+      <div class="page-title"><h2>🚫 Blocked Customers</h2><p>A blocked customer's sales reps can't submit any new order for it until it's unblocked.</p></div>
+      <div class="alert alert-success" id="blocklistSuccess"></div>
+      <div class="alert alert-error" id="blocklistError"></div>
+      <input type="text" id="blocklistSearch" placeholder="Search customer name…" oninput="renderBlocklist()" style="margin-bottom:12px;">
+      <div id="blocklistList"><div class="loading">Loading…</div></div>
     </div>
 
   </div>
@@ -372,6 +394,7 @@ function enterApp() {
   document.getElementById('topRightArea').innerHTML = `
     <span class="badge-role">${roleLabel(reviewRole)} · ${escH(reviewName)}</span>
     <button class="mv-top-btn" onclick="logout()">Log Out</button>`;
+  document.getElementById('tabBtnBlocklist').style.display = reviewRole === 'finance' ? '' : 'none';
   loadQueue(); loadShip();
 }
 
@@ -385,6 +408,7 @@ function switchTab(name, el) {
   if (name === 'queue') loadQueue();
   if (name === 'ship') loadShip();
   if (name === 'all') loadAll();
+  if (name === 'blocklist') loadBlocklist();
 }
 
 // The same order can appear in multiple tabs at once (e.g. "All Orders" and other tabs both
@@ -460,15 +484,16 @@ async function loadQueue() {
     if (!orders.length) { list.innerHTML = '<div class="empty"><div class="empty-icon">🎉</div><p>No orders pending review.</p></div>'; return; }
     const byOrder = byOrderFactory(items, msgs, files);
     list.innerHTML = renderGroupedQueue(orders, byOrder, '❌ Not Shippable · Waiting on Sales');
-    // An order only officially enters Finance Review once Finance opens a "Submitted" order; Production never claims it ahead of Finance
-    if (reviewRole === 'finance') orders.filter(o=>o.status==='submitted').forEach(o => claimInReview(o.id));
+    // Finance no longer reviews orders — a new order goes straight to Production once Production opens it.
+    // finance_review is also claimed here so any order still sitting there from before this change isn't stuck.
+    if (reviewRole === 'production') orders.filter(o=>o.status==='submitted'||o.status==='finance_review').forEach(o => claimInReview(o.id));
   } catch(e) {
     list.innerHTML = '<div class="empty"><div class="empty-icon">❌</div><p>Failed to load.</p></div>';
   }
 }
 function claimInReview(orderId) {
   fetch(SUPABASE_URL + '/rest/v1/orders?id=eq.' + orderId, {
-    method: 'PATCH', headers: H, body: JSON.stringify({ status: 'finance_review' })
+    method: 'PATCH', headers: H, body: JSON.stringify({ status: 'production_review' })
   }).catch(()=>{});
 }
 
@@ -547,13 +572,14 @@ function renderAllList() {
 function renderOrderItem(o, { items, msgs, files }) {
   const ref = 'ORD-' + String(o.id).padStart(5,'0');
   // Two-stage review: Finance clears it first, and only then does it reach Production;
-  // Production can never approve before Finance has looked at it.
+  // Finance no longer reviews/forwards individual orders — a submitted order goes straight to
+  // Production. Finance only still acts on an order it already blocked in the past (resolving it
+  // sends it on to Production, same as before).
   // A blocked order is unblocked by whichever department blocked it in the first place —
   // reviewed_role records who blocked it.
-  const canFinanceDecide = reviewRole === 'finance' &&
-    (o.status === 'submitted' || o.status === 'finance_review' || (o.status === 'blocked' && o.reviewed_role === 'finance'));
+  const canFinanceDecide = reviewRole === 'finance' && o.status === 'blocked' && o.reviewed_role === 'finance';
   const canProductionDecide = reviewRole === 'production' &&
-    (o.status === 'production_review' || (o.status === 'blocked' && o.reviewed_role === 'production'));
+    (o.status === 'submitted' || o.status === 'finance_review' || o.status === 'production_review' || (o.status === 'blocked' && o.reviewed_role === 'production'));
   const canDecide = canFinanceDecide || canProductionDecide;
   // Invoicing has no "approve, forward to next stage" action — once checked, it directly confirms shipment, the final step
   const canInvoicingBlock = reviewRole === 'invoicing' &&
@@ -738,6 +764,80 @@ async function confirmBlock() {
     showAlert('queueSuccess', `❌ Order ORD-${String(orderId).padStart(5,'0')} marked as not shippable.`);
     refreshActiveTab();
   } catch(e) { showAlert('queueError', 'Action failed: ' + e.message); }
+}
+
+// ══════════════════════════════════════════
+// BLOCKED CUSTOMERS (Finance only)
+// ══════════════════════════════════════════
+let blocklistCache = [];
+let pendingBlockCustomerId = null;
+
+async function loadBlocklist() {
+  const list = document.getElementById('blocklistList');
+  list.innerHTML = '<div class="loading">Loading…</div>';
+  try {
+    const res = await fetch(SUPABASE_URL + '/rest/v1/customers?order=name.asc&select=id,name,blocked,blocked_reason,blocked_by,blocked_at', { headers: H });
+    blocklistCache = await res.json();
+    renderBlocklist();
+  } catch(e) {
+    list.innerHTML = '<div class="empty"><div class="empty-icon">❌</div><p>Failed to load.</p></div>';
+  }
+}
+function renderBlocklist() {
+  const q = (document.getElementById('blocklistSearch').value || '').trim().toLowerCase();
+  const list = document.getElementById('blocklistList');
+  let data = blocklistCache;
+  if (q) data = data.filter(c => c.name.toLowerCase().includes(q));
+  if (!data.length) { list.innerHTML = '<div class="empty"><p>No customers found.</p></div>'; return; }
+  // Blocked customers first, so Finance sees at a glance who's currently blocked
+  data = [...data].sort((a,b) => (b.blocked?1:0) - (a.blocked?1:0));
+  list.innerHTML = data.map(c => `
+    <div class="order-item">
+      <div class="order-item-top">
+        <div>
+          <div class="order-ref">${escH(c.name)}</div>
+          ${c.blocked ? `<div class="order-meta">🚫 Blocked by ${escH(c.blocked_by||'—')} · ${c.blocked_at?fmtDT(c.blocked_at):''}${c.blocked_reason?' · '+escH(c.blocked_reason):''}</div>` : ''}
+        </div>
+        <div>
+          ${c.blocked
+            ? `<button class="btn-approve" onclick="unblockCustomer(${c.id})">✅ Unblock</button>`
+            : `<button class="btn-reject" onclick="openCustomerBlockModal(${c.id})">🚫 Block</button>`}
+        </div>
+      </div>
+    </div>`).join('');
+}
+function openCustomerBlockModal(customerId) {
+  pendingBlockCustomerId = customerId;
+  document.getElementById('customerBlockReason').value = '';
+  document.getElementById('customerBlockModal').classList.add('open');
+}
+function closeCustomerBlockModal() {
+  document.getElementById('customerBlockModal').classList.remove('open');
+  pendingBlockCustomerId = null;
+}
+async function confirmCustomerBlock() {
+  const reason = document.getElementById('customerBlockReason').value.trim();
+  const customerId = pendingBlockCustomerId;
+  closeCustomerBlockModal();
+  try {
+    await assertOk(await fetch(SUPABASE_URL + '/rest/v1/customers?id=eq.' + customerId, {
+      method: 'PATCH', headers: H,
+      body: JSON.stringify({ blocked: true, blocked_reason: reason || null, blocked_by: reviewName, blocked_at: new Date().toISOString() })
+    }));
+    showAlert('blocklistSuccess', '🚫 Customer blocked — sales reps can no longer submit new orders for it.');
+    loadBlocklist();
+  } catch(e) { showAlert('blocklistError', 'Action failed: ' + e.message); }
+}
+async function unblockCustomer(customerId) {
+  if (!confirm('Unblock this customer? Sales reps will be able to submit new orders for it again.')) return;
+  try {
+    await assertOk(await fetch(SUPABASE_URL + '/rest/v1/customers?id=eq.' + customerId, {
+      method: 'PATCH', headers: H,
+      body: JSON.stringify({ blocked: false, blocked_reason: null, blocked_by: null, blocked_at: null })
+    }));
+    showAlert('blocklistSuccess', '✅ Customer unblocked.');
+    loadBlocklist();
+  } catch(e) { showAlert('blocklistError', 'Action failed: ' + e.message); }
 }
 
 // Once an order ships, the attachments (PO screenshots/PDFs) no longer need to take up storage space, so they're auto-cleared
