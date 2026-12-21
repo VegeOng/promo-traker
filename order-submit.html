@@ -243,7 +243,7 @@ textarea{resize:vertical;min-height:70px;}
       <div class="row2">
         <div class="field">
           <label>Customer Company <span class="req">*</span></label>
-          <input type="text" id="f_company" list="companyList" placeholder="e.g. AEON CO." oninput="checkCompanyBlocked('f_company','f_companyBlockWarning','submitBtn')">
+          <input type="text" id="f_company" list="companyList" placeholder="e.g. AEON CO." oninput="updateSubmitGate()">
           <datalist id="companyList"></datalist>
           <div id="f_companyBlockWarning" style="display:none;color:var(--red);font-size:12px;font-weight:600;margin-top:4px;"></div>
         </div>
@@ -282,6 +282,7 @@ textarea{resize:vertical;min-height:70px;}
       </div>
       <div id="itemRows"></div>
       <button class="add-row-btn" onclick="addItemRow()">＋ Add SKU Row</button>
+      <div id="itemBlockWarning" style="display:none;color:var(--red);font-size:12px;font-weight:600;margin-top:8px;"></div>
       <div class="order-total" id="orderTotalDisplay"></div>
     </div>
 
@@ -323,7 +324,7 @@ textarea{resize:vertical;min-height:70px;}
       </div>
       <div class="field">
         <label>Customer Company <span class="req">*</span></label>
-        <input type="text" id="bulk_company" list="companyList" placeholder="e.g. AEON CO." oninput="checkCompanyBlocked('bulk_company','bulk_companyBlockWarning','bulkSubmitBtn')">
+        <input type="text" id="bulk_company" list="companyList" placeholder="e.g. AEON CO." oninput="updateBulkSubmitGate()">
         <div id="bulk_companyBlockWarning" style="display:none;color:var(--red);font-size:12px;font-weight:600;margin-top:4px;"></div>
       </div>
     </div>
@@ -351,6 +352,7 @@ textarea{resize:vertical;min-height:70px;}
       <div id="bulkTableWrap" style="overflow-x:auto;"></div>
       <button class="add-row-btn" onclick="addBulkRow()">＋ Add Outlet Row</button>
       <div id="bulkCtnSummary" style="font-size:13px;color:var(--t2);margin-top:8px;"></div>
+      <div id="bulkItemBlockWarning" style="display:none;color:var(--red);font-size:12px;font-weight:600;margin-top:8px;"></div>
       <div class="order-total" id="bulkTotalDisplay"></div>
     </div>
 
@@ -385,6 +387,7 @@ textarea{resize:vertical;min-height:70px;}
       <h2>📋 My Orders</h2>
       <p>View the current status of each order; any messages will show up here.</p>
     </div>
+    <input type="text" id="myOrdersSearch" placeholder="Search customer company…" oninput="renderMyOrdersList()" style="margin-bottom:12px;">
     <div id="myOrdersList"><div class="loading">Loading…</div></div>
   </div>
 
@@ -425,6 +428,7 @@ const loggedInName = (lsGet('userName') || '').trim();
 let skuList = [];       // [{sku_name, sell_price}]
 let companyList = [];   // [name]
 let customerBlockInfo = {}; // { NAME_UPPER: { blocked, reason } }
+let skuBlockInfo = {};      // { SKU_UPPER: { blocked, reason } }
 let editingOrderId = null;
 let pendingFiles = [];  // File objects queued for upload on submit
 let myOrdersCache = []; // last loaded orders for this sales person
@@ -464,8 +468,15 @@ async function loadSkus() {
   try {
     const res = await fetch(SUPABASE_URL + '/rest/v1/sample_skus?order=sort_order.asc,sku_name.asc', { headers: H });
     const data = await res.json();
-    if (Array.isArray(data)) skuList = data.map(d => ({ sku_name: d.sku_name, sell_price: d.sell_price, description: d.description, barcode: d.barcode, units_per_carton: d.units_per_carton }));
+    if (Array.isArray(data)) {
+      skuList = data.map(d => ({ sku_name: d.sku_name, sell_price: d.sell_price, description: d.description, barcode: d.barcode, units_per_carton: d.units_per_carton }));
+      skuBlockInfo = {};
+      data.forEach(d => { skuBlockInfo[d.sku_name.trim().toUpperCase()] = { blocked: !!d.blocked, reason: d.blocked_reason }; });
+    }
   } catch(e) { skuList = []; }
+}
+function isSkuBlocked(name) {
+  return skuBlockInfo[(name||'').trim().toUpperCase()]?.blocked || false;
 }
 
 async function loadCompanies() {
@@ -488,19 +499,51 @@ async function loadCompanies() {
 function isCompanyBlocked(name) {
   return customerBlockInfo[(name||'').trim().toUpperCase()]?.blocked || false;
 }
-function checkCompanyBlocked(inputId, warningId, btnId) {
-  const name = document.getElementById(inputId).value;
-  const info = customerBlockInfo[name.trim().toUpperCase()];
-  const warnEl = document.getElementById(warningId);
-  const btn = document.getElementById(btnId);
-  if (info && info.blocked) {
-    warnEl.textContent = `🚫 This customer is blocked by Finance${info.reason ? ' (' + info.reason + ')' : ''} — contact Finance before submitting.`;
-    warnEl.style.display = 'block';
-    if (btn) btn.disabled = true;
-  } else {
-    warnEl.style.display = 'none';
-    if (btn) btn.disabled = false;
-  }
+
+// Submit is disabled when EITHER the customer is blocked OR a blocked (out-of-stock) SKU is in the
+// order with a qty > 0 — both checks must agree, so they're combined into one "gate" per form
+// instead of each independently toggling the button (which would let one override the other).
+function updateSubmitGate() {
+  const company = document.getElementById('f_company').value;
+  const companyInfo = customerBlockInfo[company.trim().toUpperCase()];
+  const companyWarn = document.getElementById('f_companyBlockWarning');
+  if (companyInfo && companyInfo.blocked) {
+    companyWarn.textContent = `🚫 This customer is blocked by Finance${companyInfo.reason ? ' (' + companyInfo.reason + ')' : ''} — contact Finance before submitting.`;
+    companyWarn.style.display = 'block';
+  } else companyWarn.style.display = 'none';
+
+  const blockedSkus = [...document.querySelectorAll('.item-row')].map(row => {
+    const skuEl = row.querySelector('.it-sku');
+    const sku = skuEl ? String(skuEl.value||'').trim() : '';
+    const qty = parseFloat(row.querySelector('.it-qty')?.value) || 0;
+    return (sku && qty > 0 && isSkuBlocked(sku)) ? sku : null;
+  }).filter(Boolean);
+  const skuWarn = document.getElementById('itemBlockWarning');
+  if (blockedSkus.length) {
+    skuWarn.textContent = `🚫 ${[...new Set(blockedSkus)].join(', ')} — blocked by Production (out of stock). Remove it or set its qty to 0 before submitting.`;
+    skuWarn.style.display = 'block';
+  } else skuWarn.style.display = 'none';
+
+  document.getElementById('submitBtn').disabled = !!(companyInfo && companyInfo.blocked) || blockedSkus.length > 0;
+}
+
+function updateBulkSubmitGate() {
+  const company = document.getElementById('bulk_company').value;
+  const companyInfo = customerBlockInfo[company.trim().toUpperCase()];
+  const companyWarn = document.getElementById('bulk_companyBlockWarning');
+  if (companyInfo && companyInfo.blocked) {
+    companyWarn.textContent = `🚫 This customer is blocked by Finance${companyInfo.reason ? ' (' + companyInfo.reason + ')' : ''} — contact Finance before submitting.`;
+    companyWarn.style.display = 'block';
+  } else companyWarn.style.display = 'none';
+
+  const blockedSkus = bulkSkus.filter(s => isSkuBlocked(s) && bulkRows.some(r => (r.qty[s]||0) > 0));
+  const skuWarn = document.getElementById('bulkItemBlockWarning');
+  if (blockedSkus.length) {
+    skuWarn.textContent = `🚫 ${blockedSkus.join(', ')} — blocked by Production (out of stock). Remove it or set its qty to 0 before submitting.`;
+    skuWarn.style.display = 'block';
+  } else skuWarn.style.display = 'none';
+
+  document.getElementById('bulkSubmitBtn').disabled = !!(companyInfo && companyInfo.blocked) || blockedSkus.length > 0;
 }
 
 function skuOptions(selected) {
@@ -580,6 +623,7 @@ function recalcTotal() {
     } else if (lt) lt.textContent = '—';
   });
   document.getElementById('orderTotalDisplay').textContent = hasPrice ? ('Order Total (est.): RM ' + total.toFixed(2)) : '';
+  updateSubmitGate();
 }
 
 function getItems() {
@@ -656,7 +700,7 @@ async function parsePOSingle(file) {
 
 function applyParsedSingle(data) {
   if (data.company && !document.getElementById('f_company').value.trim()) document.getElementById('f_company').value = data.company;
-  checkCompanyBlocked('f_company','f_companyBlockWarning','submitBtn');
+  updateSubmitGate();
   if (data.outlet && !document.getElementById('f_outlet').value.trim()) document.getElementById('f_outlet').value = data.outlet;
   if (data.po_number && !document.getElementById('f_po_number').value.trim()) document.getElementById('f_po_number').value = data.po_number;
   if (data.po_date) document.getElementById('f_po_date').value = data.po_date;
@@ -697,7 +741,7 @@ async function parsePOBulk(file) {
 
 function applyParsedBulk(data) {
   if (data.company && !document.getElementById('bulk_company').value.trim()) document.getElementById('bulk_company').value = data.company;
-  checkCompanyBlocked('bulk_company','bulk_companyBlockWarning','bulkSubmitBtn');
+  updateBulkSubmitGate();
   if (data.po_date) document.getElementById('bulk_po_date').value = data.po_date;
   if (!Array.isArray(data.rows) || !data.rows.length) return;
 
@@ -829,6 +873,7 @@ function recalcBulkTotal() {
     }).filter(Boolean);
     ctnEl.textContent = parts.length ? parts.join(' · ') : '';
   }
+  updateBulkSubmitGate();
 }
 
 function renderBulkTable() {
@@ -924,7 +969,7 @@ async function parseOneZipEntryIntoRow(file) {
   if (!res.ok) throw new Error(data.error || 'AI parsing failed');
 
   if (data.company && !document.getElementById('bulk_company').value.trim()) document.getElementById('bulk_company').value = data.company;
-  checkCompanyBlocked('bulk_company','bulk_companyBlockWarning','bulkSubmitBtn');
+  updateBulkSubmitGate();
   if (data.po_date && !document.getElementById('bulk_po_date').value) document.getElementById('bulk_po_date').value = data.po_date;
 
   const qty = {};
@@ -952,6 +997,8 @@ async function submitBulkOrders() {
   if (!company) { showAlert('bulkError', 'Please fill in the customer company.'); return; }
   if (isCompanyBlocked(company)) { showAlert('bulkError', '🚫 This customer is blocked by Finance — cannot submit a new order.'); return; }
   if (!bulkSkus.length) { showAlert('bulkError', 'Please add at least one SKU.'); return; }
+  const blockedBulkSkus = bulkSkus.filter(s => isSkuBlocked(s) && bulkRows.some(r => (r.qty[s]||0) > 0));
+  if (blockedBulkSkus.length) { showAlert('bulkError', `🚫 ${blockedBulkSkus.join(', ')} is blocked by Production (out of stock) — cannot submit.`); return; }
 
   const validRows = bulkRows.filter(r => r.outlet.trim() && bulkSkus.some(s => (r.qty[s]||0) > 0));
   if (!validRows.length) { showAlert('bulkError', 'Please fill in at least one outlet + quantity.'); return; }
@@ -1069,6 +1116,8 @@ async function submitOrder() {
   if (!items.length) { showAlert('submitError', 'Please fill in at least one SKU + quantity.'); return; }
   if (hasErr) { showAlert('submitError', 'Please fill in the customer company.'); return; }
   if (isCompanyBlocked(company)) { showAlert('submitError', '🚫 This customer is blocked by Finance — cannot submit a new order.'); return; }
+  const blockedItemSkus = [...new Set(items.filter(it => isSkuBlocked(it.sku)).map(it => it.sku))];
+  if (blockedItemSkus.length) { showAlert('submitError', `🚫 ${blockedItemSkus.join(', ')} is blocked by Production (out of stock) — cannot submit.`); return; }
 
   const btn = document.getElementById('submitBtn');
   btn.disabled = true; btn.textContent = editingOrderId ? 'Resubmitting…' : 'Submitting…';
@@ -1165,10 +1214,21 @@ async function loadMyOrders() {
     // An order waiting on a reply shouldn't be buried wherever its date happens to place it —
     // bring it to the top of the list (stable sort, so everything else keeps its order).
     const sortedOrders = [...orders].sort((a, b) => orderNeedsReply(b, byOrder(b.id).msgs) - orderNeedsReply(a, byOrder(a.id).msgs));
-    list.innerHTML = sortedOrders.map(o => renderOrderItem(o, byOrder(o.id))).join('');
+    myOrdersSorted = sortedOrders;
+    myOrdersByOrder = byOrder;
+    renderMyOrdersList();
   } catch(e) {
     list.innerHTML = '<div class="empty"><div class="empty-icon">❌</div><p>Failed to load. Please try again.</p></div>';
   }
+}
+let myOrdersSorted = [];
+let myOrdersByOrder = null;
+function renderMyOrdersList() {
+  const list = document.getElementById('myOrdersList');
+  if (!myOrdersByOrder) return;
+  const q = (document.getElementById('myOrdersSearch').value || '').trim().toLowerCase();
+  const orders = q ? myOrdersSorted.filter(o => (o.company||'').toLowerCase().includes(q)) : myOrdersSorted;
+  list.innerHTML = orders.length ? orders.map(o => renderOrderItem(o, myOrdersByOrder(o.id))).join('') : '<div class="empty"><p>No matching orders.</p></div>';
 }
 
 // The last message wasn't left by me (sales) AND it's newer than the last time I opened this order = genuinely unread
@@ -1285,7 +1345,7 @@ function startEdit(orderId) {
   document.getElementById('editingRef').textContent = 'ORD-' + String(orderId).padStart(5,'0');
   document.getElementById('editBanner').style.display = 'block';
   document.getElementById('f_company').value = o.company || '';
-  checkCompanyBlocked('f_company','f_companyBlockWarning','submitBtn');
+  updateSubmitGate();
   document.getElementById('f_outlet').value = o.outlet || '';
   document.getElementById('f_type').value = o.type || 'MT';
   document.getElementById('f_po_number').value = o.po_number || '';

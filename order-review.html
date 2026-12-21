@@ -193,6 +193,19 @@ textarea{resize:vertical;min-height:70px;}
   </div>
 </div>
 
+<!-- BLOCK SKU MODAL -->
+<div class="modal-overlay" id="skuBlockModal">
+  <div class="modal">
+    <h3>🚫 Block SKU</h3>
+    <p>Sales reps won't be able to submit any new orders containing this SKU until it's unblocked.</p>
+    <textarea id="skuBlockReason" placeholder="e.g. Out of stock at warehouse…"></textarea>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeSkuBlockModal()">Cancel</button>
+      <button class="btn-reject" onclick="confirmSkuBlock()">Confirm Block</button>
+    </div>
+  </div>
+</div>
+
 <!-- HEADER -->
 <div class="mv-top">
   <div class="mv-top-main">
@@ -251,6 +264,7 @@ textarea{resize:vertical;min-height:70px;}
     <button class="tab-btn" onclick="switchTab('ship',this)">📝 Invoicing / Pending Shipment</button>
     <button class="tab-btn" onclick="switchTab('all',this)">📜 All Orders</button>
     <button class="tab-btn" id="tabBtnBlocklist" style="display:none;" onclick="switchTab('blocklist',this)">🚫 Blocked Customers</button>
+    <button class="tab-btn" id="tabBtnSkuBlocklist" style="display:none;" onclick="switchTab('skublocklist',this)">🚫 Blocked SKUs</button>
   </div>
 
   <div class="main">
@@ -259,6 +273,7 @@ textarea{resize:vertical;min-height:70px;}
       <div class="page-title"><h2>📥 Pending Review</h2><p>Orders that are Submitted / Production Review / Blocked. A new order goes straight to Production — Production approval forwards it to Invoicing; a blocked order can also be unblocked here directly once the issue is resolved.</p></div>
       <div class="alert alert-success" id="queueSuccess"></div>
       <div class="alert alert-error" id="queueError"></div>
+      <input type="text" id="queueSearch" placeholder="Search customer company…" oninput="renderQueueList()" style="margin-bottom:12px;">
       <div id="queueList"><div class="loading">Loading…</div></div>
     </div>
 
@@ -266,6 +281,7 @@ textarea{resize:vertical;min-height:70px;}
       <div class="page-title"><h2>📝 Invoicing / Pending Shipment</h2><p>Orders forwarded here once Production confirms stock — Invoicing enters the Invoice number/date before confirming shipment.</p></div>
       <div class="alert alert-success" id="shipSuccess"></div>
       <div class="alert alert-error" id="shipError"></div>
+      <input type="text" id="shipSearch" placeholder="Search customer company…" oninput="renderShipList()" style="margin-bottom:12px;">
       <div id="shipList"><div class="loading">Loading…</div></div>
     </div>
 
@@ -294,6 +310,14 @@ textarea{resize:vertical;min-height:70px;}
       <div class="alert alert-error" id="blocklistError"></div>
       <input type="text" id="blocklistSearch" placeholder="Search customer name…" oninput="renderBlocklist()" style="margin-bottom:12px;">
       <div id="blocklistList"><div class="loading">Loading…</div></div>
+    </div>
+
+    <div class="panel" id="panel-skublocklist">
+      <div class="page-title"><h2>🚫 Blocked SKUs</h2><p>A blocked SKU can't be included in any new order (existing stock issue) until it's unblocked.</p></div>
+      <div class="alert alert-success" id="skublocklistSuccess"></div>
+      <div class="alert alert-error" id="skublocklistError"></div>
+      <input type="text" id="skublocklistSearch" placeholder="Search SKU…" oninput="renderSkuBlocklist()" style="margin-bottom:12px;">
+      <div id="skublocklistList"><div class="loading">Loading…</div></div>
     </div>
 
   </div>
@@ -395,6 +419,7 @@ function enterApp() {
     <span class="badge-role">${roleLabel(reviewRole)} · ${escH(reviewName)}</span>
     <button class="mv-top-btn" onclick="logout()">Log Out</button>`;
   document.getElementById('tabBtnBlocklist').style.display = reviewRole === 'finance' ? '' : 'none';
+  document.getElementById('tabBtnSkuBlocklist').style.display = reviewRole === 'production' ? '' : 'none';
   loadQueue(); loadShip();
 }
 
@@ -409,6 +434,7 @@ function switchTab(name, el) {
   if (name === 'ship') loadShip();
   if (name === 'all') loadAll();
   if (name === 'blocklist') loadBlocklist();
+  if (name === 'skublocklist') loadSkuBlocklist();
 }
 
 // The same order can appear in multiple tabs at once (e.g. "All Orders" and other tabs both
@@ -475,21 +501,29 @@ function renderGroupedQueue(orders, byOrder, blockedTitle) {
 // ══════════════════════════════════════════
 // QUEUE (pending review)
 // ══════════════════════════════════════════
+let queueCache = { orders: null, byOrder: null };
 async function loadQueue() {
   clearOtherListPanels('queueList');
   const list = document.getElementById('queueList');
   list.innerHTML = '<div class="loading">Loading…</div>';
   try {
     const { orders, items, msgs, files } = await fetchOrdersWithDetails('status=in.(submitted,finance_review,production_review,blocked)&order=created_at.asc');
-    if (!orders.length) { list.innerHTML = '<div class="empty"><div class="empty-icon">🎉</div><p>No orders pending review.</p></div>'; return; }
-    const byOrder = byOrderFactory(items, msgs, files);
-    list.innerHTML = renderGroupedQueue(orders, byOrder, '❌ Not Shippable · Waiting on Sales');
+    queueCache = { orders, byOrder: byOrderFactory(items, msgs, files) };
+    renderQueueList();
     // Finance no longer reviews orders — a new order goes straight to Production once Production opens it.
     // finance_review is also claimed here so any order still sitting there from before this change isn't stuck.
     if (reviewRole === 'production') orders.filter(o=>o.status==='submitted'||o.status==='finance_review').forEach(o => claimInReview(o.id));
   } catch(e) {
     list.innerHTML = '<div class="empty"><div class="empty-icon">❌</div><p>Failed to load.</p></div>';
   }
+}
+function renderQueueList() {
+  const list = document.getElementById('queueList');
+  if (!queueCache.orders) return;
+  if (!queueCache.orders.length) { list.innerHTML = '<div class="empty"><div class="empty-icon">🎉</div><p>No orders pending review.</p></div>'; return; }
+  const q = (document.getElementById('queueSearch').value || '').trim().toLowerCase();
+  const orders = q ? queueCache.orders.filter(o => (o.company||'').toLowerCase().includes(q)) : queueCache.orders;
+  list.innerHTML = orders.length ? renderGroupedQueue(orders, queueCache.byOrder, '❌ Not Shippable · Waiting on Sales') : '<div class="empty"><p>No matching orders.</p></div>';
 }
 function claimInReview(orderId) {
   fetch(SUPABASE_URL + '/rest/v1/orders?id=eq.' + orderId, {
@@ -500,6 +534,7 @@ function claimInReview(orderId) {
 // ══════════════════════════════════════════
 // SHIP (pending shipment)
 // ══════════════════════════════════════════
+let shipCache = { orders: null, byOrder: null };
 async function loadShip() {
   clearOtherListPanels('shipList');
   const list = document.getElementById('shipList');
@@ -511,12 +546,19 @@ async function loadShip() {
     // blocked — orders blocked by Finance/Production shouldn't show up here.
     const { orders: raw, items, msgs, files } = await fetchOrdersWithDetails('status=in.(invoicing,blocked)&order=created_at.asc');
     const orders = raw.filter(o => o.status !== 'blocked' || o.reviewed_role === 'invoicing');
-    if (!orders.length) { list.innerHTML = '<div class="empty"><div class="empty-icon">📭</div><p>No orders pending shipment.</p></div>'; return; }
-    const byOrder = byOrderFactory(items, msgs, files);
-    list.innerHTML = renderGroupedQueue(orders, byOrder, '❌ Not Shippable · Waiting on Sales');
+    shipCache = { orders, byOrder: byOrderFactory(items, msgs, files) };
+    renderShipList();
   } catch(e) {
     list.innerHTML = '<div class="empty"><div class="empty-icon">❌</div><p>Failed to load.</p></div>';
   }
+}
+function renderShipList() {
+  const list = document.getElementById('shipList');
+  if (!shipCache.orders) return;
+  if (!shipCache.orders.length) { list.innerHTML = '<div class="empty"><div class="empty-icon">📭</div><p>No orders pending shipment.</p></div>'; return; }
+  const q = (document.getElementById('shipSearch').value || '').trim().toLowerCase();
+  const orders = q ? shipCache.orders.filter(o => (o.company||'').toLowerCase().includes(q)) : shipCache.orders;
+  list.innerHTML = orders.length ? renderGroupedQueue(orders, shipCache.byOrder, '❌ Not Shippable · Waiting on Sales') : '<div class="empty"><p>No matching orders.</p></div>';
 }
 
 // ══════════════════════════════════════════
@@ -585,6 +627,10 @@ function renderOrderItem(o, { items, msgs, files }) {
     (o.status === 'invoicing' || (o.status === 'blocked' && o.reviewed_role === 'invoicing'));
   const canShip = reviewRole === 'invoicing' &&
     (o.status === 'invoicing' || (o.status === 'blocked' && o.reviewed_role === 'invoicing'));
+  // Production and Invoicing can now also correct ordered quantities directly (e.g. a PDF-parsing
+  // typo, or stock turned out different from what was keyed in) — unlike when Sales edits an order,
+  // this does NOT reset the status, since they're the ones fixing it, not the customer changing it.
+  const canEditQty = (reviewRole === 'production' || reviewRole === 'invoicing') && o.status !== 'shipped';
   const needsReply = orderNeedsReply(o, msgs);
   return `
     <div class="order-item" onclick="toggleOrderBody(this, ${o.id})">
@@ -606,7 +652,7 @@ function renderOrderItem(o, { items, msgs, files }) {
           ${o.invoice_date?`<div class="detail-item"><label>Invoice Date</label><p>${escH(o.invoice_date)}</p></div>`:''}
           ${o.shipping_method?`<div class="detail-item"><label>Shipping Method</label><p>${escH(o.shipping_method)}</p></div>`:''}
         </div>
-        <table class="prod-table" id="itemtable-${o.id}">
+        <table class="prod-table" id="itemtable-${o.id}" data-items="${escH(JSON.stringify(items))}">
           <thead><tr><th>SKU</th><th>Ordered Qty</th><th>Unit Price</th><th>Subtotal</th></tr></thead>
           <tbody>${items.map(it=>`<tr data-item-id="${it.id}">
             <td>${escH(it.sku)}</td><td>${escH(it.ordered_qty)}</td>
@@ -614,6 +660,9 @@ function renderOrderItem(o, { items, msgs, files }) {
             <td>${it.line_total!=null?'RM '+Number(it.line_total).toFixed(2):'—'}</td>
           </tr>`).join('')}</tbody>
         </table>
+        ${canEditQty?`<div class="action-row" id="qtyEditRow-${o.id}">
+          <button class="btn-outline" onclick="event.stopPropagation();startQtyEdit(${o.id})">✏️ Edit Quantities</button>
+        </div>`:''}
         ${files.length?`<div class="sec-div">Attachments</div><div>${files.map(f=>`
           <span class="file-chip"><a href="${escH(f.file_url)}" target="_blank" rel="noopener">📎 ${escH(f.file_name)}</a></span>`).join('')}</div>`:''}
         ${msgs.length?`<div class="sec-div">Messages (newest first)</div><div class="msg-thread">${[...msgs].reverse().map(renderMsg).join('')}</div>`:''}
@@ -650,6 +699,37 @@ function renderOrderItem(o, { items, msgs, files }) {
         </div>`:''}
       </div>
     </div>`;
+}
+
+function startQtyEdit(orderId) {
+  const table = document.getElementById('itemtable-' + orderId);
+  const items = JSON.parse(table.dataset.items);
+  table.querySelector('tbody').innerHTML = items.map(it => `<tr data-item-id="${it.id}">
+    <td>${escH(it.sku)}</td>
+    <td><input type="number" min="0" step="any" class="qty-edit-input" id="qtyedit-${it.id}" value="${it.ordered_qty}" data-unit-price="${it.unit_price??''}" onclick="event.stopPropagation()"></td>
+    <td>${it.unit_price!=null?'RM '+Number(it.unit_price).toFixed(2):'—'}</td>
+    <td>${it.line_total!=null?'RM '+Number(it.line_total).toFixed(2):'—'}</td>
+  </tr>`).join('');
+  document.getElementById('qtyEditRow-' + orderId).innerHTML = `
+    <button class="btn-approve" onclick="event.stopPropagation();saveQtyEdit(${orderId})">💾 Save Quantities</button>
+    <button class="btn-cancel" onclick="event.stopPropagation();refreshActiveTab()">Cancel</button>`;
+}
+async function saveQtyEdit(orderId) {
+  const table = document.getElementById('itemtable-' + orderId);
+  const items = JSON.parse(table.dataset.items);
+  try {
+    await Promise.all(items.map(async it => {
+      const input = document.getElementById('qtyedit-' + it.id);
+      const qty = parseFloat(input.value) || 0;
+      const unitPrice = input.dataset.unitPrice !== '' ? parseFloat(input.dataset.unitPrice) : null;
+      await assertOk(await fetch(SUPABASE_URL + '/rest/v1/order_items?id=eq.' + it.id, {
+        method: 'PATCH', headers: H,
+        body: JSON.stringify({ ordered_qty: qty, line_total: unitPrice != null ? qty * unitPrice : null })
+      }));
+    }));
+    showAlert('queueSuccess', `✅ Quantities updated for ORD-${String(orderId).padStart(5,'0')}.`);
+    refreshActiveTab();
+  } catch(e) { showAlert('queueError', 'Failed to save quantities: ' + e.message); }
 }
 
 function renderMsg(m) {
@@ -837,6 +917,79 @@ async function unblockCustomer(customerId) {
     showAlert('blocklistSuccess', '✅ Customer unblocked.');
     loadBlocklist();
   } catch(e) { showAlert('blocklistError', 'Action failed: ' + e.message); }
+}
+
+// ══════════════════════════════════════════
+// BLOCKED SKUS (Production only)
+// ══════════════════════════════════════════
+let skuBlocklistCache = [];
+let pendingBlockSku = null;
+
+async function loadSkuBlocklist() {
+  const list = document.getElementById('skublocklistList');
+  list.innerHTML = '<div class="loading">Loading…</div>';
+  try {
+    const res = await fetch(SUPABASE_URL + '/rest/v1/sample_skus?order=sort_order.asc,sku_name.asc&select=id,sku_name,blocked,blocked_reason,blocked_by,blocked_at', { headers: H });
+    skuBlocklistCache = await res.json();
+    renderSkuBlocklist();
+  } catch(e) {
+    list.innerHTML = '<div class="empty"><div class="empty-icon">❌</div><p>Failed to load.</p></div>';
+  }
+}
+function renderSkuBlocklist() {
+  const q = (document.getElementById('skublocklistSearch').value || '').trim().toLowerCase();
+  const list = document.getElementById('skublocklistList');
+  let data = skuBlocklistCache;
+  if (q) data = data.filter(s => s.sku_name.toLowerCase().includes(q));
+  if (!data.length) { list.innerHTML = '<div class="empty"><p>No SKUs found.</p></div>'; return; }
+  data = [...data].sort((a,b) => (b.blocked?1:0) - (a.blocked?1:0));
+  list.innerHTML = data.map(s => `
+    <div class="order-item">
+      <div class="order-item-top">
+        <div>
+          <div class="order-ref">${escH(s.sku_name)}</div>
+          ${s.blocked ? `<div class="order-meta">🚫 Blocked by ${escH(s.blocked_by||'—')} · ${s.blocked_at?fmtDT(s.blocked_at):''}${s.blocked_reason?' · '+escH(s.blocked_reason):''}</div>` : ''}
+        </div>
+        <div>
+          ${s.blocked
+            ? `<button class="btn-approve" onclick="unblockSku(${s.id})">✅ Unblock</button>`
+            : `<button class="btn-reject" onclick="openSkuBlockModal(${s.id})">🚫 Block</button>`}
+        </div>
+      </div>
+    </div>`).join('');
+}
+function openSkuBlockModal(skuId) {
+  pendingBlockSku = skuId;
+  document.getElementById('skuBlockReason').value = '';
+  document.getElementById('skuBlockModal').classList.add('open');
+}
+function closeSkuBlockModal() {
+  document.getElementById('skuBlockModal').classList.remove('open');
+  pendingBlockSku = null;
+}
+async function confirmSkuBlock() {
+  const reason = document.getElementById('skuBlockReason').value.trim();
+  const skuId = pendingBlockSku;
+  closeSkuBlockModal();
+  try {
+    await assertOk(await fetch(SUPABASE_URL + '/rest/v1/sample_skus?id=eq.' + skuId, {
+      method: 'PATCH', headers: H,
+      body: JSON.stringify({ blocked: true, blocked_reason: reason || null, blocked_by: reviewName, blocked_at: new Date().toISOString() })
+    }));
+    showAlert('skublocklistSuccess', '🚫 SKU blocked — sales reps can no longer submit new orders with it.');
+    loadSkuBlocklist();
+  } catch(e) { showAlert('skublocklistError', 'Action failed: ' + e.message); }
+}
+async function unblockSku(skuId) {
+  if (!confirm('Unblock this SKU? Sales reps will be able to submit new orders with it again.')) return;
+  try {
+    await assertOk(await fetch(SUPABASE_URL + '/rest/v1/sample_skus?id=eq.' + skuId, {
+      method: 'PATCH', headers: H,
+      body: JSON.stringify({ blocked: false, blocked_reason: null, blocked_by: null, blocked_at: null })
+    }));
+    showAlert('skublocklistSuccess', '✅ SKU unblocked.');
+    loadSkuBlocklist();
+  } catch(e) { showAlert('skublocklistError', 'Action failed: ' + e.message); }
 }
 
 // Once an order ships, the attachments (PO screenshots/PDFs) no longer need to take up storage space, so they're auto-cleared
