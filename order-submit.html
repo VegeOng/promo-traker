@@ -189,6 +189,7 @@ textarea{resize:vertical;min-height:70px;}
 .announce-banner{display:none;background:var(--red-bg);border-bottom:3px solid var(--red);padding:16px 24px;}
 .announce-banner.show{display:block;}
 .announce-banner-inner{display:flex;align-items:flex-start;gap:12px;}
+.announce-banner-inner + .announce-banner-inner{margin-top:14px;padding-top:14px;border-top:1px solid var(--red-border);}
 .announce-icon{font-size:24px;line-height:1;}
 .announce-text{flex:1;font-size:15px;font-weight:700;color:var(--red);white-space:pre-wrap;}
 .announce-meta{font-size:11px;color:var(--t3);margin-top:4px;font-weight:600;}
@@ -217,13 +218,7 @@ textarea{resize:vertical;min-height:70px;}
 
 <!-- ANNOUNCEMENT BANNER -->
 <div class="announce-banner" id="announceBanner">
-  <div class="announce-banner-inner">
-    <div class="announce-icon">📢</div>
-    <div>
-      <div class="announce-text" id="announceText"></div>
-      <div class="announce-meta" id="announceMeta"></div>
-    </div>
-  </div>
+  <div id="announceItems"></div>
 </div>
 
 <!-- TAB BAR -->
@@ -485,14 +480,18 @@ window.addEventListener('load', async () => {
 
 async function loadAnnouncement() {
   try {
-    const res = await fetch(SUPABASE_URL + '/rest/v1/announcement?id=eq.1&select=message,updated_by,updated_role,updated_at', { headers: H });
+    const res = await fetch(SUPABASE_URL + '/rest/v1/announcements?select=id,message,posted_by,posted_role,created_at&order=created_at.desc', { headers: H });
     const data = await res.json();
-    const row = data && data[0];
     const banner = document.getElementById('announceBanner');
-    if (row && row.message && row.message.trim()) {
-      document.getElementById('announceText').textContent = row.message;
-      document.getElementById('announceMeta').textContent =
-        `${roleLabel(row.updated_role)} · ${row.updated_by||''} · ${row.updated_at?new Date(row.updated_at).toLocaleString('en-MY',{month:'short',day:'2-digit',hour:'2-digit',minute:'2-digit'}):''}`;
+    if (Array.isArray(data) && data.length) {
+      document.getElementById('announceItems').innerHTML = data.map(row => `
+        <div class="announce-banner-inner">
+          <div class="announce-icon">📢</div>
+          <div>
+            <div class="announce-text">${escH(row.message)}</div>
+            <div class="announce-meta">${roleLabel(row.posted_role)} · ${escH(row.posted_by||'')} · ${row.created_at?new Date(row.created_at).toLocaleString('en-MY',{month:'short',day:'2-digit',hour:'2-digit',minute:'2-digit'}):''}</div>
+          </div>
+        </div>`).join('');
       banner.classList.add('show');
     } else {
       banner.classList.remove('show');

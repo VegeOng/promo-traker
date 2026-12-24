@@ -328,18 +328,17 @@ textarea{resize:vertical;min-height:70px;}
     </div>
 
     <div class="panel" id="panel-announcement">
-      <div class="page-title"><h2>📢 Announcement</h2><p>Shows as a banner at the top of every sales rep's screen in order-submit.html. One current announcement — posting a new one replaces it. Leave it blank and post to clear it.</p></div>
+      <div class="page-title"><h2>📢 Announcement</h2><p>Every announcement below shows as a banner at the top of every sales rep's screen in order-submit.html — you can have several at once. Delete one when it's no longer needed.</p></div>
       <div class="alert alert-success" id="announceAdminSuccess"></div>
       <div class="alert alert-error" id="announceAdminError"></div>
       <div class="card">
-        <div class="card-title">Current Announcement</div>
+        <div class="card-title">Post New Announcement</div>
         <textarea id="announceAdminText" rows="4" placeholder="e.g. 本周五起 AEON 订单截单时间提前到下午3点…"></textarea>
-        <div id="announceAdminMeta" style="font-size:12px;color:var(--t3);margin:8px 0;"></div>
         <div class="action-row">
           <button class="btn-primary" style="flex:1;" onclick="postAnnouncement()">📢 Post Announcement</button>
-          <button class="btn-outline" style="flex:1;color:var(--red);border-color:var(--red-border);" onclick="clearAnnouncement()">🗑️ Clear Announcement</button>
         </div>
       </div>
+      <div id="announcementList"><div class="loading">Loading…</div></div>
     </div>
 
   </div>
@@ -1034,29 +1033,44 @@ async function unblockSku(skuId) {
 // ══════════════════════════════════════════
 async function loadAnnouncementAdmin() {
   try {
-    const res = await fetch(SUPABASE_URL + '/rest/v1/announcement?id=eq.1&select=message,updated_by,updated_role,updated_at', { headers: H });
+    const res = await fetch(SUPABASE_URL + '/rest/v1/announcements?select=id,message,posted_by,posted_role,created_at&order=created_at.desc', { headers: H });
     const data = await res.json();
-    const row = data && data[0];
-    document.getElementById('announceAdminText').value = (row && row.message) || '';
-    document.getElementById('announceAdminMeta').textContent = row && row.updated_by
-      ? `Last posted by ${roleLabel(row.updated_role)} · ${escH(row.updated_by)} · ${fmtDT(row.updated_at)}` : 'No announcement posted yet.';
+    const list = document.getElementById('announcementList');
+    if (!Array.isArray(data) || !data.length) { list.innerHTML = '<div class="empty"><p>No announcements posted yet.</p></div>'; return; }
+    list.innerHTML = data.map(a => `
+      <div class="order-item">
+        <div class="order-item-top">
+          <div>
+            <div class="order-ref" style="white-space:pre-wrap;">${escH(a.message)}</div>
+            <div class="order-meta">${roleLabel(a.posted_role)} · ${escH(a.posted_by||'—')} · ${fmtDT(a.created_at)}</div>
+          </div>
+          <div>
+            <button class="btn-reject" onclick="deleteAnnouncement(${a.id})">🗑️ Delete</button>
+          </div>
+        </div>
+      </div>`).join('');
   } catch(e) { showAlert('announceAdminError', 'Failed to load: ' + e.message); }
 }
 async function postAnnouncement() {
   const message = document.getElementById('announceAdminText').value.trim();
+  if (!message) { showAlert('announceAdminError', 'Please write the announcement text first.'); return; }
   try {
-    await assertOk(await fetch(SUPABASE_URL + '/rest/v1/announcement?id=eq.1', {
-      method: 'PATCH', headers: H,
-      body: JSON.stringify({ message: message || null, updated_by: reviewName, updated_role: reviewRole, updated_at: new Date().toISOString() })
+    await assertOk(await fetch(SUPABASE_URL + '/rest/v1/announcements', {
+      method: 'POST', headers: H,
+      body: JSON.stringify({ message, posted_by: reviewName, posted_role: reviewRole })
     }));
-    showAlert('announceAdminSuccess', message ? '📢 Announcement posted.' : '✅ Announcement cleared.');
+    document.getElementById('announceAdminText').value = '';
+    showAlert('announceAdminSuccess', '📢 Announcement posted.');
     loadAnnouncementAdmin();
   } catch(e) { showAlert('announceAdminError', 'Failed to post: ' + e.message); }
 }
-async function clearAnnouncement() {
-  if (!confirm('Clear the current announcement? Sales reps will stop seeing it.')) return;
-  document.getElementById('announceAdminText').value = '';
-  await postAnnouncement();
+async function deleteAnnouncement(id) {
+  if (!confirm('Delete this announcement? Sales reps will stop seeing it.')) return;
+  try {
+    await assertOk(await fetch(SUPABASE_URL + '/rest/v1/announcements?id=eq.' + id, { method: 'DELETE', headers: H }));
+    showAlert('announceAdminSuccess', '✅ Announcement deleted.');
+    loadAnnouncementAdmin();
+  } catch(e) { showAlert('announceAdminError', 'Failed to delete: ' + e.message); }
 }
 
 // Once an order ships, the attachments (PO screenshots/PDFs) no longer need to take up storage space, so they're auto-cleared
