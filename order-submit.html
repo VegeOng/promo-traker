@@ -568,8 +568,10 @@ function setupCompanyAutocomplete(inputId, dropdownId) {
     const item = e.target.closest('.ac-item');
     if (!item) return;
     input.value = item.dataset.val;
-    dropdown.classList.remove('show');
+    // dispatching 'input' re-triggers our own render() (and the field's own oninput handler)
+    // synchronously, which would reopen the dropdown with a single self-match — close it after.
     input.dispatchEvent(new Event('input', { bubbles: true }));
+    dropdown.classList.remove('show');
   });
 }
 
