@@ -55,16 +55,17 @@ textarea{resize:vertical;min-height:70px;}
 
 .name-display{padding:10px 12px;background:var(--green-bg);border:1.5px solid var(--green-border);border-radius:10px;font-size:14px;font-weight:600;color:var(--green);}
 
-.item-header{display:grid;grid-template-columns:1.3fr .8fr .9fr .9fr 32px;gap:8px;margin-bottom:6px;}
+.item-header{display:grid;grid-template-columns:1.1fr .6fr .65fr .8fr .8fr 32px;gap:8px;margin-bottom:6px;}
 .item-header span{font-size:10px;font-weight:700;color:var(--t3);text-transform:uppercase;letter-spacing:.05em;}
-.item-row{display:grid;grid-template-columns:1.3fr .8fr .9fr .9fr 32px;gap:8px;margin-bottom:8px;align-items:center;}
+.item-row{display:grid;grid-template-columns:1.1fr .6fr .65fr .8fr .8fr 32px;gap:8px;margin-bottom:8px;align-items:center;}
 .item-row select,.item-row input{font-size:13px;padding:8px 10px;}
 @media(max-width:600px){
   .item-header{display:none;}
-  .item-row{grid-template-columns:1fr 1fr;grid-template-areas:"sku sku" "qty price" "rm rm";}
+  .item-row{grid-template-columns:1fr 1fr;grid-template-areas:"sku sku" "qty uom" "price rm";}
   .item-row select:nth-child(1){grid-area:sku;}
   .item-row input:nth-child(2){grid-area:qty;}
-  .item-row input:nth-child(3){grid-area:price;}
+  .item-row select:nth-child(3){grid-area:uom;}
+  .item-row input:nth-child(4){grid-area:price;}
   .item-row .rm-btn{grid-area:rm;width:100%;}
   .item-row .line-total{display:none;}
 }
@@ -295,7 +296,7 @@ textarea{resize:vertical;min-height:70px;}
     <div class="card">
       <div class="card-title">Order Items (SKU)</div>
       <div class="item-header">
-        <span>SKU</span><span>Qty</span><span>Unit Price (optional)</span><span>Subtotal</span><span></span>
+        <span>SKU</span><span>Qty</span><span>UOM</span><span>Unit Price (optional)</span><span>Subtotal</span><span></span>
       </div>
       <div id="itemRows"></div>
       <button class="add-row-btn" onclick="addItemRow()">＋ Add SKU Row</button>
@@ -590,12 +591,19 @@ function skuOptions(selected) {
 // ══════════════════════════════════════════
 // ITEM ROWS
 // ══════════════════════════════════════════
-function addItemRow(skuVal, qtyVal, priceVal, skipAutofillPrice) {
+function addItemRow(skuVal, qtyVal, priceVal, skipAutofillPrice, uomVal) {
   const wrap = document.createElement('div');
   wrap.className = 'item-row';
   wrap.innerHTML = `
     <select class="it-sku" onchange="handleSkuChange(this)">${skuOptions(skuVal||'')}</select>
     <input type="number" class="it-qty" placeholder="Qty" min="0" step="1" value="${qtyVal??''}" oninput="recalcTotal()">
+    <select class="it-uom" onchange="recalcTotal()">
+      <option value=""${!uomVal?' selected':''}>— UOM —</option>
+      <option value="CTN"${uomVal==='CTN'?' selected':''}>CTN</option>
+      <option value="PCS"${uomVal==='PCS'?' selected':''}>PCS</option>
+      <option value="BAG"${uomVal==='BAG'?' selected':''}>Bag</option>
+      <option value="BOX"${uomVal==='BOX'?' selected':''}>Box</option>
+    </select>
     <input type="number" class="it-price" placeholder="Unit Price" min="0" step="0.01" value="${priceVal??''}" oninput="recalcTotal()">
     <div class="line-total it-linetotal">—</div>
     <button class="rm-btn" onclick="removeItemRow(this)">×</button>`;
@@ -666,9 +674,10 @@ function getItems() {
     const skuEl = row.querySelector('.it-sku');
     const sku = skuEl ? String(skuEl.value||'').trim() : '';
     const qty = parseFloat(row.querySelector('.it-qty')?.value) || 0;
+    const uom = row.querySelector('.it-uom')?.value || '';
     const price = row.querySelector('.it-price')?.value ? parseFloat(row.querySelector('.it-price').value) : null;
     if (sku && sku !== '__other__' && qty > 0) {
-      items.push({ sku, ordered_qty: qty, unit_price: price, line_total: price!=null ? qty*price : null });
+      items.push({ sku, ordered_qty: qty, uom, unit_price: price, line_total: price!=null ? qty*price : null });
     }
   });
   return items;
@@ -1149,6 +1158,7 @@ async function submitOrder() {
   if (!company) { companyEl.classList.add('err'); hasErr = true; }
   if (!items.length) { showAlert('submitError', 'Please fill in at least one SKU + quantity.'); return; }
   if (hasErr) { showAlert('submitError', 'Please fill in the customer company.'); return; }
+  if (items.some(it => !it.uom)) { showAlert('submitError', 'Please select a UOM (CTN / PCS / Bag / Box) for every SKU row.'); return; }
   if (isCompanyBlocked(company)) { showAlert('submitError', '🚫 This customer is blocked by Finance — cannot submit a new order.'); return; }
   const blockedItemSkus = [...new Set(items.filter(it => isSkuBlocked(it.sku)).map(it => it.sku))];
   if (blockedItemSkus.length) { showAlert('submitError', `🚫 ${blockedItemSkus.join(', ')} is blocked by Production (out of stock) — cannot submit.`); return; }
@@ -1181,7 +1191,7 @@ async function submitOrder() {
       orderId = created[0].id;
     }
 
-    const itemPayload = items.map(it => ({ order_id: orderId, sku: it.sku, ordered_qty: it.ordered_qty, unit_price: it.unit_price, line_total: it.line_total }));
+    const itemPayload = items.map(it => ({ order_id: orderId, sku: it.sku, ordered_qty: it.ordered_qty, uom: it.uom, unit_price: it.unit_price, line_total: it.line_total }));
     await assertOk(await fetch(SUPABASE_URL + '/rest/v1/order_items', { method: 'POST', headers: H, body: JSON.stringify(itemPayload) }));
 
     await uploadFilesForOrder(orderId);
@@ -1302,9 +1312,9 @@ function renderOrderItem(o, { items, msgs, files }) {
           ${o.notes?`<div class="detail-item" style="grid-column:1/-1"><label>Notes</label><p>${escH(o.notes)}</p></div>`:''}
         </div>
         <table class="prod-table">
-          <thead><tr><th>SKU</th><th>Ordered Qty</th><th>Unit Price</th><th>Subtotal</th></tr></thead>
+          <thead><tr><th>SKU</th><th>UOM</th><th>Ordered Qty</th><th>Unit Price</th><th>Subtotal</th></tr></thead>
           <tbody>${items.map(it=>`<tr>
-            <td>${escH(it.sku)}</td><td>${escH(it.ordered_qty)}</td>
+            <td>${escH(it.sku)}</td><td>${escH(it.uom||'—')}</td><td>${escH(it.ordered_qty)}</td>
             <td>${it.unit_price!=null?'RM '+Number(it.unit_price).toFixed(2):'—'}</td>
             <td>${it.line_total!=null?'RM '+Number(it.line_total).toFixed(2):'—'}</td>
           </tr>`).join('')}</tbody>
@@ -1388,7 +1398,7 @@ function startEdit(orderId) {
   fetch(SUPABASE_URL + '/rest/v1/order_items?order_id=eq.' + orderId, { headers: H })
     .then(r=>r.json()).then(items => {
       document.getElementById('itemRows').innerHTML = '';
-      if (items.length) items.forEach(it => addItemRow(it.sku, it.ordered_qty, it.unit_price));
+      if (items.length) items.forEach(it => addItemRow(it.sku, it.ordered_qty, it.unit_price, false, it.uom));
       else addItemRow();
       recalcTotal();
     });
