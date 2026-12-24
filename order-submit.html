@@ -53,6 +53,12 @@ textarea{resize:vertical;min-height:70px;}
 .row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;}
 @media(max-width:560px){.row2,.row3{grid-template-columns:1fr;}}
 
+.ac-wrap{position:relative;}
+.ac-dropdown{display:none;position:absolute;top:calc(100% + 4px);left:0;right:0;background:var(--s1);border:1.5px solid var(--b1);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.12);max-height:220px;overflow-y:auto;z-index:50;}
+.ac-dropdown.show{display:block;}
+.ac-item{padding:10px 12px;font-size:14px;cursor:pointer;}
+.ac-item:hover,.ac-item.hl{background:var(--s2);}
+
 .name-display{padding:10px 12px;background:var(--green-bg);border:1.5px solid var(--green-border);border-radius:10px;font-size:14px;font-weight:600;color:var(--green);}
 
 .item-header{display:grid;grid-template-columns:1.1fr .6fr .65fr .8fr .8fr 32px;gap:8px;margin-bottom:6px;}
@@ -261,8 +267,10 @@ textarea{resize:vertical;min-height:70px;}
       <div class="row2">
         <div class="field">
           <label>Customer Company <span class="req">*</span></label>
-          <input type="text" id="f_company" list="companyList" placeholder="e.g. AEON CO." oninput="updateSubmitGate()">
-          <datalist id="companyList"></datalist>
+          <div class="ac-wrap">
+            <input type="text" id="f_company" autocomplete="off" placeholder="e.g. AEON CO." oninput="updateSubmitGate()">
+            <div class="ac-dropdown" id="f_companyAc"></div>
+          </div>
           <div id="f_companyBlockWarning" style="display:none;color:var(--red);font-size:12px;font-weight:600;margin-top:4px;"></div>
         </div>
         <div class="field">
@@ -342,7 +350,10 @@ textarea{resize:vertical;min-height:70px;}
       </div>
       <div class="field">
         <label>Customer Company <span class="req">*</span></label>
-        <input type="text" id="bulk_company" list="companyList" placeholder="e.g. AEON CO." oninput="updateBulkSubmitGate()">
+        <div class="ac-wrap">
+          <input type="text" id="bulk_company" autocomplete="off" placeholder="e.g. AEON CO." oninput="updateBulkSubmitGate()">
+          <div class="ac-dropdown" id="bulk_companyAc"></div>
+        </div>
         <div id="bulk_companyBlockWarning" style="display:none;color:var(--red);font-size:12px;font-weight:600;margin-top:4px;"></div>
       </div>
     </div>
@@ -466,6 +477,8 @@ window.addEventListener('load', async () => {
   document.getElementById('f_po_date').value = new Date().toISOString().slice(0,10);
   document.getElementById('bulk_po_date').value = new Date().toISOString().slice(0,10);
   await Promise.all([loadSkus(), loadCompanies(), loadAnnouncement()]);
+  setupCompanyAutocomplete('f_company', 'f_companyAc');
+  setupCompanyAutocomplete('bulk_company', 'bulk_companyAc');
   addItemRow();
   if (loggedInName) loadMyOrders();
 });
@@ -523,16 +536,41 @@ async function loadCompanies() {
       const mine = data.filter(d => !d.salesperson || d.salesperson.toUpperCase() === loggedInName.toUpperCase());
       companyList = mine.map(d => d.name);
       // Covers every customer, not just "mine" — the company field is free text, so a blocked
-      // customer must be caught even if typed in directly rather than picked from the datalist.
+      // customer must be caught even if typed in directly rather than picked from the dropdown.
       customerBlockInfo = {};
       data.forEach(d => { customerBlockInfo[d.name.trim().toUpperCase()] = { blocked: !!d.blocked, reason: d.blocked_reason }; });
     }
-    document.getElementById('companyList').innerHTML = companyList.map(c => `<option value="${escH(c)}">`).join('');
   } catch(e) { companyList = []; }
 }
 
 function isCompanyBlocked(name) {
   return customerBlockInfo[(name||'').trim().toUpperCase()]?.blocked || false;
+}
+
+// Native <datalist> suggestions don't reliably show up on mobile Safari (where sales reps mostly
+// use this), so Customer Company gets its own type-ahead dropdown instead, reading live from companyList.
+function setupCompanyAutocomplete(inputId, dropdownId) {
+  const input = document.getElementById(inputId);
+  const dropdown = document.getElementById(dropdownId);
+  if (!input || !dropdown) return;
+  function render() {
+    const q = input.value.trim().toLowerCase();
+    const matches = (q ? companyList.filter(c => c.toLowerCase().includes(q)) : companyList).slice(0, 30);
+    if (!matches.length) { dropdown.classList.remove('show'); dropdown.innerHTML = ''; return; }
+    dropdown.innerHTML = matches.map(c => `<div class="ac-item" data-val="${escH(c)}">${escH(c)}</div>`).join('');
+    dropdown.classList.add('show');
+  }
+  input.addEventListener('input', render);
+  input.addEventListener('focus', render);
+  input.addEventListener('blur', () => setTimeout(() => dropdown.classList.remove('show'), 150));
+  dropdown.addEventListener('mousedown', (e) => {
+    e.preventDefault(); // keep the input focused so blur doesn't close the dropdown first
+    const item = e.target.closest('.ac-item');
+    if (!item) return;
+    input.value = item.dataset.val;
+    dropdown.classList.remove('show');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
 }
 
 // Submit is disabled when EITHER the customer is blocked OR a blocked (out-of-stock) SKU is in the
