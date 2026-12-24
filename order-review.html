@@ -369,6 +369,15 @@ let reviewRole = sessionStorage.getItem('order_review_role') || '';
 let reviewName = sessionStorage.getItem('order_review_name') || '';
 let allOrdersCache = [];
 let pendingBlockOrderId = null;
+let skuUnitsPerCarton = {}; // { SKU_UPPER: units_per_carton } — needed to recompute line_total when editing a CTN-UOM line's quantity
+async function loadSkuCartonInfo() {
+  try {
+    const res = await fetch(SUPABASE_URL + '/rest/v1/sample_skus?select=sku_name,units_per_carton', { headers: H });
+    const data = await res.json();
+    skuUnitsPerCarton = {};
+    if (Array.isArray(data)) data.forEach(d => { skuUnitsPerCarton[d.sku_name.trim().toUpperCase()] = d.units_per_carton || 1; });
+  } catch(e) {}
+}
 
 // Reads the same localStorage-with-expiry values index.html's Hub login writes (userName/userRole),
 // so someone who already logged into the Hub isn't asked to type their password again here.
@@ -442,6 +451,7 @@ function enterApp() {
     <button class="mv-top-btn" onclick="logout()">Log Out</button>`;
   document.getElementById('tabBtnBlocklist').style.display = reviewRole === 'finance' ? '' : 'none';
   document.getElementById('tabBtnSkuBlocklist').style.display = reviewRole === 'production' ? '' : 'none';
+  loadSkuCartonInfo();
   loadQueue(); loadShip();
 }
 
@@ -746,9 +756,12 @@ async function saveQtyEdit(orderId) {
       const input = document.getElementById('qtyedit-' + it.id);
       const qty = parseFloat(input.value) || 0;
       const unitPrice = input.dataset.unitPrice !== '' ? parseFloat(input.dataset.unitPrice) : null;
+      // A CTN-UOM line's qty is a carton count, not a piece count — multiply in the catalog's
+      // units_per_carton or the recalculated total silently drops the carton conversion.
+      const mult = it.uom === 'CTN' ? (skuUnitsPerCarton[(it.sku||'').trim().toUpperCase()] || 1) : 1;
       await assertOk(await fetch(SUPABASE_URL + '/rest/v1/order_items?id=eq.' + it.id, {
         method: 'PATCH', headers: H,
-        body: JSON.stringify({ ordered_qty: qty, line_total: unitPrice != null ? qty * unitPrice : null })
+        body: JSON.stringify({ ordered_qty: qty, line_total: unitPrice != null ? qty * mult * unitPrice : null })
       }));
     }));
     showAlert('queueSuccess', `✅ Quantities updated for ORD-${String(orderId).padStart(5,'0')}.`);

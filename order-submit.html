@@ -526,6 +526,13 @@ async function loadSkus() {
 function isSkuBlocked(name) {
   return skuBlockInfo[(name||'').trim().toUpperCase()]?.blocked || false;
 }
+// Qty entered in CTN is a carton count, not a piece count — the total has to multiply in the
+// catalog's units_per_carton, or a 5-carton line would price out the same as 5 loose pieces.
+function cartonMultiplierFor(sku, uom) {
+  if (uom !== 'CTN') return 1;
+  const s = skuList.find(x => x.sku_name.trim().toUpperCase() === (sku||'').trim().toUpperCase());
+  return (s && s.units_per_carton) ? s.units_per_carton : 1;
+}
 
 async function loadCompanies() {
   try {
@@ -695,13 +702,17 @@ function removeItemRow(btn) {
 function recalcTotal() {
   let total = 0, hasPrice = false;
   document.querySelectorAll('.item-row').forEach(row => {
+    const skuEl = row.querySelector('.it-sku');
+    const sku = skuEl ? String(skuEl.value||'').trim() : '';
+    const uom = row.querySelector('.it-uom')?.value || '';
+    const mult = cartonMultiplierFor(sku, uom);
     const qty = parseFloat(row.querySelector('.it-qty')?.value) || 0;
     const price = parseFloat(row.querySelector('.it-price')?.value) || 0;
     const lt = row.querySelector('.it-linetotal');
     if (row.querySelector('.it-price')?.value) {
       hasPrice = true;
-      total += qty * price;
-      if (lt) lt.textContent = 'RM ' + (qty*price).toFixed(2);
+      total += qty * mult * price;
+      if (lt) lt.textContent = 'RM ' + (qty*mult*price).toFixed(2);
     } else if (lt) lt.textContent = '—';
   });
   document.getElementById('orderTotalDisplay').textContent = hasPrice ? ('Order Total (est.): RM ' + total.toFixed(2)) : '';
@@ -717,7 +728,8 @@ function getItems() {
     const uom = row.querySelector('.it-uom')?.value || '';
     const price = row.querySelector('.it-price')?.value ? parseFloat(row.querySelector('.it-price').value) : null;
     if (sku && sku !== '__other__' && qty > 0) {
-      items.push({ sku, ordered_qty: qty, uom, unit_price: price, line_total: price!=null ? qty*price : null });
+      const mult = cartonMultiplierFor(sku, uom);
+      items.push({ sku, ordered_qty: qty, uom, unit_price: price, line_total: price!=null ? qty*mult*price : null });
     }
   });
   return items;
